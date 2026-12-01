@@ -18,7 +18,7 @@ func TestGetBlockTime(t *testing.T) {
 		{
 			name:     "Ethereum mainnet",
 			chain:    "mainnet",
-			expected: 13.0,
+			expected: 12.0,
 		},
 		{
 			name:     "Optimism",
@@ -74,7 +74,7 @@ func TestBlockTimeCalculations(t *testing.T) {
 			name:          "Ethereum 1 hour",
 			chain:         "mainnet",
 			secondsDiff:   3600,
-			expectedBlks:  276, // 3600 / 13.0 = 276.92 (truncated to 276)
+			expectedBlks:  300, // 3600 / 12.0 = 300
 		},
 		{
 			name:          "Optimism 1 hour",

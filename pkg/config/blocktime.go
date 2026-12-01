@@ -10,15 +10,15 @@ import (
 
 // Default block times for known chains (in seconds)
 var defaultBlockTimes = map[string]float64{
-	"mainnet":   13.0, // Ethereum mainnet
+	"mainnet":   12.0, // Ethereum mainnet (12-second slots since the Merge)
 	"optimism":  2.0,  // Optimism L2
 	"polygon":   2.0,  // Polygon PoS
 	"bsc":       3.0,  // BNB Smart Chain
 	"gnosis":    5.0,  // Gnosis Chain (formerly xDai)
 	"arbitrum":  0.25, // Arbitrum One (very fast, ~250ms)
 	"base":      2.0,  // Base L2
-	"sepolia":   13.0, // Sepolia testnet
-	"goerli":    13.0, // Goerli testnet
+	"sepolia":   12.0, // Sepolia testnet
+	"goerli":    12.0, // Goerli testnet
 	"holesky":   12.0, // Holesky testnet
 	"avalanche": 2.0,  // Avalanche C-Chain
 	"fantom":    1.0,  // Fantom Opera
@@ -38,7 +38,7 @@ var defaultBlockTimes = map[string]float64{
 }
 
 // DefaultBlockTime is the fallback block time when chain-specific config is not available
-const DefaultBlockTime = 13.0 // Ethereum mainnet as default
+const DefaultBlockTime = 12.0 // Ethereum mainnet as default
 
 // GetBlockTime returns the block time for a given chain in seconds
 func GetBlockTime(chain string) float64 {

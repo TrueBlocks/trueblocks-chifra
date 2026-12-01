@@ -24,12 +24,15 @@ func Truncate(chain string, maxBn base.Blknum) error {
 		return nil
 	}
 
-	err = loadTimestamps(chain)
+	d, err := loadTimestamps(chain)
 	if err != nil {
 		return err
 	}
 
-	truncated := perChainTimestamps[chain].memory[0:maxBn]
+	if maxBn >= base.Blknum(len(d.memory)) {
+		return nil
+	}
+	truncated := d.memory[0:maxBn]
 
 	tsFn := config.PathToTimestamps(chain)
 	tmpPath := filepath.Join(config.PathToCache(chain), "tmp")

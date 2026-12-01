@@ -26,8 +26,14 @@ func (id *Identifier) ResolveBlocks(chain string) ([]base.Blknum, error) {
 		return []base.Blknum{}, err
 	}
 
+	if id.ModifierType == Period {
+		warnIfTimestampsBehind(chain, bound.Last)
+	}
+
 	blocks := []base.Blknum{}
 	current, end := bound.First, bound.Last
+	// For a period range, a period that starts after the newest block gets an estimated block
+	// past end (see tslib.FromTsToBn), so the walk stops at today here.
 	for current < end {
 		blocks = append(blocks, current)
 		current, err = id.nextBlock(chain, current)
@@ -36,6 +42,30 @@ func (id *Identifier) ResolveBlocks(chain string) ([]base.Blknum, error) {
 		}
 	}
 	return blocks, nil
+}
+
+// warnIfTimestampsBehind prints one line when a period range reaches more than a day of blocks
+// past the end of the timestamp file. The range still works (tslib asks the node), only more
+// slowly. Off in test mode: the number changes every run, so it cannot live in a gold file.
+func warnIfTimestampsBehind(chain string, end base.Blknum) {
+	if base.IsTestMode() {
+		return
+	}
+	if behind, ok := timestampsBehind(chain, end); ok {
+		logger.Warn(fmt.Sprintf("The timestamp file is %d blocks behind. Run `chifra when --timestamps --update` or start khedra.", behind))
+	}
+}
+
+// timestampsBehind reports how far end is past the end of the timestamp file, and whether that
+// is more than one day of blocks.
+func timestampsBehind(chain string, end base.Blknum) (base.Blknum, bool) {
+	cnt, err := tslib.NTimestamps(chain)
+	if err != nil || end <= cnt {
+		return 0, false
+	}
+	behind := end - cnt
+	oneDay := base.Blknum(86400 / config.GetBlockTime(chain))
+	return behind, behind > oneDay
 }
 
 // GetBounds returns the earliest and latest blocks for an array of identifiers
@@ -194,16 +224,9 @@ func (p *Point) resolvePoint(chain string) base.Blknum {
 	} else if p.Special != "" {
 		bn, _ = tslib.FromNameToBn(chain, p.Special)
 	} else if p.Number >= utils.EarliestEvmTs {
-		var err error
-		bn, err = tslib.FromTsToBn(chain, base.Timestamp(p.Number))
-		if err == tslib.ErrInTheFuture {
-			latest := conn.GetLatestBlockNumber()
-			tsFuture := conn.GetBlockTimestamp(latest)
-			secs := base.Blknum(tsFuture - base.Timestamp(p.Number))
-			blockTime := config.GetBlockTime(chain)
-			blks := base.Blknum(float64(secs) / blockTime)
-			bn = latest + blks
-		}
+		// A timestamp. Past the end of the timestamp file FromTsToBn asks the node, and after the
+		// newest block it estimates, counting forward from the newest block.
+		bn, _ = tslib.FromTsToBn(chain, base.Timestamp(p.Number))
 	} else {
 		bn = base.Blknum(p.Number)
 	}

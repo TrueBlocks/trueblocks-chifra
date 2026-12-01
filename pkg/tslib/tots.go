@@ -7,10 +7,18 @@ import (
 	"github.com/bykof/gostradamus"
 )
 
-// FromBnToTs returns a chain-specific Linux timestamp given a block number
+// FromBnToTs returns a chain-specific Linux timestamp given a block number. Inside the timestamp
+// file it reads the file. Between the end of the file and the chain's newest block it asks the
+// node. After the newest block it returns an error.
 func FromBnToTs(chain string, bn base.Blknum) (base.Timestamp, error) {
 	ret, err := FromBn(chain, bn)
-	return base.Timestamp(ret.Ts), err
+	if err == nil {
+		return base.Timestamp(ret.Ts), nil
+	}
+	if cnt, cntErr := NTimestamps(chain); cntErr != nil || bn < cnt {
+		return 0, err // not past the end of the file: report the file's error
+	}
+	return nodeBnToTs(chain, bn)
 }
 
 // FromDateToTs returns a Linux timestamp given a date string (not chain-specific)

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"sync"
+	"sync/atomic"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
@@ -16,18 +18,34 @@ type TimestampRecord struct {
 	Ts uint32 `json:"ts"`
 }
 
-type TimestampDatabase struct {
-	loaded bool
-	count  uint64
-	memory []TimestampRecord
+// tsData is one chain's in-memory view of the timestamp file. Once published through
+// the chain's atomic pointer it is never changed in place: every change builds a new
+// tsData and swaps it in, so readers never take a lock and never see a half-built copy.
+// When memory is non-nil, count == len(memory).
+type tsData struct {
+	count  uint64            // number of records in the file when it was last counted
+	memory []TimestampRecord // nil until loaded
 }
 
-var perChainTimestamps = map[string]TimestampDatabase{}
+// perChain maps a chain name to an *atomic.Pointer[tsData]. A chain is added once, on first use.
+var perChain sync.Map
 
-// NTimestamps returns the number of records in the timestamp file
+func chainData(chain string) *atomic.Pointer[tsData] {
+	if p, ok := perChain.Load(chain); ok {
+		return p.(*atomic.Pointer[tsData])
+	}
+	p, _ := perChain.LoadOrStore(chain, new(atomic.Pointer[tsData]))
+	return p.(*atomic.Pointer[tsData])
+}
+
+// NTimestamps returns the number of records in the timestamp file. Because the file has no
+// gaps, this is also one more than the last block in the file. The count is computed from the
+// file's size on first use (and after ClearCache) and saved; later calls return the saved count.
 func NTimestamps(chain string) (base.Blknum, error) {
-	if perChainTimestamps[chain].count > 0 {
-		return base.Blknum(perChainTimestamps[chain].count), nil
+	ptr := chainData(chain)
+	cur := ptr.Load()
+	if cur != nil && cur.count > 0 {
+		return base.Blknum(cur.count), nil
 	}
 
 	tsPath := config.PathToTimestamps(chain)
@@ -37,45 +55,53 @@ func NTimestamps(chain string) (base.Blknum, error) {
 		return 0, err
 	}
 
-	perChainTimestamps[chain] = TimestampDatabase{
-		loaded: perChainTimestamps[chain].loaded,
-		count:  uint64(fileStat.Size()) / 8,
-		memory: perChainTimestamps[chain].memory,
+	next := &tsData{count: uint64(fileStat.Size()) / 8}
+	if !ptr.CompareAndSwap(cur, next) {
+		// Someone else published first (a load or another count); use theirs if it has a count.
+		if other := ptr.Load(); other != nil && other.count > 0 {
+			return base.Blknum(other.count), nil
+		}
 	}
-	return base.Blknum(perChainTimestamps[chain].count), nil
+	return base.Blknum(next.count), nil
 }
 
-// loadTimestamps loads the timestamp data from the file into memory. If the timestamps are already loaded, we short circiut.
-func loadTimestamps(chain string) error {
-	if perChainTimestamps[chain].loaded {
-		return nil
+// loadTimestamps returns the chain's timestamp data with the file loaded into memory. If it is
+// already loaded, it returns immediately.
+func loadTimestamps(chain string) (*tsData, error) {
+	ptr := chainData(chain)
+	cur := ptr.Load()
+	if cur != nil && cur.memory != nil {
+		return cur, nil
 	}
 
 	cnt, err := NTimestamps(chain)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	tsPath := config.PathToTimestamps(chain)
 	tsFile, err := os.OpenFile(tsPath, os.O_RDONLY, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tsFile.Close()
 
 	memory := make([]TimestampRecord, cnt)
 	err = binary.Read(tsFile, binary.LittleEndian, memory)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	perChainTimestamps[chain] = TimestampDatabase{
-		loaded: true,
-		count:  perChainTimestamps[chain].count,
-		memory: memory,
+	loaded := &tsData{count: uint64(cnt), memory: memory}
+
+	// Publish only if nothing changed while we were reading (for example, a ClearCache after the
+	// file was written). Either way this call uses what it read.
+	latest := ptr.Load()
+	if latest == nil || latest.memory == nil {
+		ptr.CompareAndSwap(latest, loaded)
 	}
 
-	return nil
+	return loaded, nil
 }
 
 var ErrInTheFuture = errors.New("timestamp in the future")
@@ -84,18 +110,18 @@ var ErrInTheFuture = errors.New("timestamp in the future")
 // loads the timestamp file into memory if it isn't already. If the timestamp requested
 // is past the end of the timestamp file, it estimates the block number and returns and error
 func FromTs(chain string, ts base.Timestamp) (*TimestampRecord, error) {
-	cnt, err := NTimestamps(chain)
+	d, err := loadTimestamps(chain)
 	if err != nil {
 		return &TimestampRecord{}, err
 	}
 
-	err = loadTimestamps(chain)
-	if err != nil {
-		return &TimestampRecord{}, err
+	cnt := len(d.memory)
+	if cnt == 0 {
+		return &TimestampRecord{}, errors.New("the timestamp file is empty")
 	}
 
-	if ts > base.Timestamp(perChainTimestamps[chain].memory[cnt-1].Ts) {
-		last := perChainTimestamps[chain].memory[cnt-1]
+	if ts > base.Timestamp(d.memory[cnt-1].Ts) {
+		last := d.memory[cnt-1]
 		secs := ts - base.Timestamp(last.Ts)
 		blockTime := config.GetBlockTime(chain)
 		blks := uint32(float64(secs) / blockTime)
@@ -105,10 +131,8 @@ func FromTs(chain string, ts base.Timestamp) (*TimestampRecord, error) {
 	}
 
 	// Go docs: Search uses binary search to find and return the smallest index i in [0, n) at which f(i) is true,
-	index := sort.Search(int(cnt), func(i int) bool {
-		d := perChainTimestamps[chain].memory[i]
-		v := base.Timestamp(d.Ts)
-		return v > ts
+	index := sort.Search(cnt, func(i int) bool {
+		return base.Timestamp(d.memory[i].Ts) > ts
 	})
 
 	// ts should not be before the first block
@@ -119,15 +143,26 @@ func FromTs(chain string, ts base.Timestamp) (*TimestampRecord, error) {
 	// The index is one past where we want to be because it's the first block larger
 	index--
 
-	return &perChainTimestamps[chain].memory[index], nil
+	return &d.memory[index], nil
 }
 
+// ClearCache discards the chain's in-memory copy of the timestamp file (and its saved count).
+// The next lookup re-reads the file.
 func ClearCache(chain string) {
-	perChainTimestamps[chain] = TimestampDatabase{
-		loaded: false,
-		count:  0,
-		memory: nil,
+	chainData(chain).Store(nil)
+	clearNodeState(chain)
+}
+
+// lastRecord returns the last record in the timestamp file.
+func lastRecord(chain string) (TimestampRecord, error) {
+	d, err := loadTimestamps(chain)
+	if err != nil {
+		return TimestampRecord{}, err
 	}
+	if len(d.memory) == 0 {
+		return TimestampRecord{}, errors.New("the timestamp file is empty")
+	}
+	return d.memory[len(d.memory)-1], nil
 }
 
 // FromBn is a local function that returns a Timestamp record given a blockNum. It
@@ -142,10 +177,14 @@ func FromBn(chain string, bn base.Blknum) (*TimestampRecord, error) {
 		return &TimestampRecord{}, errors.New("invalid block number " + fmt.Sprintf("%d of %d", bn, cnt))
 	}
 
-	err = loadTimestamps(chain)
+	d, err := loadTimestamps(chain)
 	if err != nil {
 		return &TimestampRecord{}, err
 	}
 
-	return &perChainTimestamps[chain].memory[bn], nil
+	if bn >= base.Blknum(len(d.memory)) {
+		return &TimestampRecord{}, errors.New("invalid block number " + fmt.Sprintf("%d of %d", bn, len(d.memory)))
+	}
+
+	return &d.memory[bn], nil
 }
