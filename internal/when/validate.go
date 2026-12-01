@@ -6,10 +6,12 @@ package whenPkg
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/identifiers"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tslib"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/validate"
 )
 
@@ -42,6 +44,18 @@ func (opts *WhenOptions) validateWhen() error {
 
 		if opts.Repair && len(opts.Blocks) == 0 {
 			return validate.Usage("The {0} option requires at least one block identifier.", "--repair")
+		}
+
+		if opts.Truncate != base.NOPOSN {
+			if opts.Globals.IsApiMode() {
+				return validate.Usage("The {0} option is not available in API mode.", "--truncate")
+			}
+			if cnt, err := tslib.NTimestamps(chain); err == nil && opts.Truncate+1 >= cnt {
+				if opts.Globals.TestMode {
+					cnt = 5000000 // same fixed count as --count reports in test mode, so gold stays stable
+				}
+				return validate.Usage("The {0} block ({1}) is at or beyond the end of the timestamps file ({2} blocks). Nothing to truncate.", "--truncate", fmt.Sprintf("%d", opts.Truncate), fmt.Sprintf("%d", cnt))
+			}
 		}
 
 	} else {
