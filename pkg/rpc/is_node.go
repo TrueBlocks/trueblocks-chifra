@@ -1,43 +1,46 @@
 package rpc
 
 import (
+	"context"
+	"math/big"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/prefunds"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/ethclient"
 )
 
-// TODO: Some of this code may be chain-specific - for example,
-// some chains have no pre-allocation.
-
-// IsNodeArchive tries to return true if the node is an archive
-// node with the following caveteat: we assume that the node has
-// been initialized with a pre-allocation. This is a reasonable
-// assumption for most chains, but not all. For example, if a
-// chain does not have a pre-allocation, this function will return
-// false, when in fact the node may be an archive node.
+// IsNodeArchive returns true if the node can serve historical state. It asks the node
+// (never chifra's cache) for a balance at an early block. An archive node answers; a
+// pruned node returns an error such as "missing trie node" or "history not available".
 func (conn *Connection) IsNodeArchive() bool {
-	thePath := filepath.Join(config.MustGetPathToChainConfig(conn.Chain), "allocs.csv")
-	if !file.FileExists(thePath) {
-		logger.Warn("No pre-allocation file found at", thePath, "assuming an archive node")
-		return true
-	}
-	largest, err := prefunds.GetLargestPrefund(conn.Chain, thePath)
+	ec, err := conn.getClient()
 	if err != nil {
 		return false
 	}
+	defer ec.Close()
+	return probeArchive(context.Background(), ec)
+}
 
-	bal, err := conn.getBalanceAt(largest.Address, 0)
+// archiveProbeAddress is the ecrecover precompile (0x...01). It exists on every EVM
+// chain, so asking for its balance is always a valid question.
+var archiveProbeAddress = common.HexToAddress("0x0000000000000000000000000000000000000001")
+
+// probeArchive asks for a balance at block 1 (or block 0 on a chain that has no block 1
+// yet). Block 0 is avoided otherwise because pruned nodes usually still serve genesis
+// state. Any error means the node cannot serve old state (or cannot be reached).
+func probeArchive(ctx context.Context, ec *ethclient.Client) bool {
+	probeBlock := uint64(1)
+	head, err := ec.BlockNumber(ctx)
 	if err != nil {
 		return false
 	}
-
-	return bal.Cmp(&largest.Balance) == 0
+	if head < probeBlock {
+		probeBlock = head
+	}
+	_, err = ec.BalanceAt(ctx, archiveProbeAddress, new(big.Int).SetUint64(probeBlock))
+	return err == nil
 }
 
 // IsNodeTracing returns true if the node exposes the `block_trace` RPC endpoint.
