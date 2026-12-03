@@ -22,6 +22,7 @@ var knownBlocks = map[string]map[string]Blknum{
 	"sepolia": {
 		Merge:    1450409,
 		Shanghai: 2990908,
+		Dencun:   5187023, // published fork block; not checked against a node
 	},
 	"optimism": {
 		FirstTrace: 105235063,
