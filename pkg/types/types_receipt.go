@@ -23,6 +23,8 @@ import (
 // EXISTING_CODE
 
 type Receipt struct {
+	BlobGasPrice        base.Gas      `json:"blobGasPrice,omitempty"`
+	BlobGasUsed         base.Gas      `json:"blobGasUsed,omitempty"`
 	BlockHash           base.Hash     `json:"blockHash,omitempty"`
 	BlockNumber         base.Blknum   `json:"blockNumber"`
 	ContractAddress     base.Address  `json:"contractAddress,omitempty"`
@@ -185,6 +187,13 @@ func (s *ReceiptGroup) CacheLocations() (string, string, string) {
 	return directory, paddedId, "bin"
 }
 
+// StaleBefore returns this type's stale rule (stale_before in its class definition): a saved copy
+// written by a version before the first value, for a block at or after the fork named by the
+// second, is thrown away and fetched again. The third value is this copy's block.
+func (s *ReceiptGroup) StaleBefore() (string, string, base.Blknum) {
+	return "6.8.0", "dencun", s.BlockNumber
+}
+
 type ReceiptGroup struct {
 	BlockNumber      base.Blknum
 	TransactionIndex base.Txnum
@@ -200,6 +209,16 @@ func (s *ReceiptGroup) UnmarshalCache(fileVersion uint64, reader io.Reader) (err
 }
 
 func (s *Receipt) MarshalCache(writer io.Writer) (err error) {
+	// BlobGasPrice
+	if err = base.WriteValue(writer, s.BlobGasPrice); err != nil {
+		return err
+	}
+
+	// BlobGasUsed
+	if err = base.WriteValue(writer, s.BlobGasUsed); err != nil {
+		return err
+	}
+
 	// BlockHash
 	if err = base.WriteValue(writer, &s.BlockHash); err != nil {
 		return err
@@ -276,6 +295,24 @@ func (s *Receipt) UnmarshalCache(fileVersion uint64, reader io.Reader) (err erro
 	// Check for compatibility and return cache.ErrIncompatibleVersion to invalidate this item (see #3638)
 	// EXISTING_CODE
 	// EXISTING_CODE
+
+	// BlobGasPrice
+	vBlobGasPrice := version.NewVersion("6.7.9")
+	if fileVersion > vBlobGasPrice.Uint64() {
+		// BlobGasPrice
+		if err = base.ReadValue(reader, &s.BlobGasPrice, fileVersion); err != nil {
+			return err
+		}
+	}
+
+	// BlobGasUsed
+	vBlobGasUsed := version.NewVersion("6.7.9")
+	if fileVersion > vBlobGasUsed.Uint64() {
+		// BlobGasUsed
+		if err = base.ReadValue(reader, &s.BlobGasUsed, fileVersion); err != nil {
+			return err
+		}
+	}
 
 	// BlockHash
 	if err = base.ReadValue(reader, &s.BlockHash, fileVersion); err != nil {

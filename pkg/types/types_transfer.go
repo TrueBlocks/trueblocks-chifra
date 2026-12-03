@@ -22,6 +22,7 @@ type Transfer struct {
 	AmountOut           base.Wei       `json:"amountOut,omitempty"`
 	Asset               base.Address   `json:"asset"`
 	AssetName           string         `json:"assetName,omitempty"`
+	BlobGasOut          base.Wei       `json:"blobGasOut,omitempty"`
 	BlockNumber         base.Blknum    `json:"blockNumber"`
 	Decimals            uint64         `json:"decimals"`
 	GasOut              base.Wei       `json:"gasOut,omitempty"`

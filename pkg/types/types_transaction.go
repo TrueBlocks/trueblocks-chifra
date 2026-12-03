@@ -18,6 +18,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/cache"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/version"
 )
 
 type StorageSlot struct {
@@ -59,6 +60,7 @@ type Transaction struct {
 	Hash                 base.Hash         `json:"hash"`
 	Input                string            `json:"input"`
 	IsError              bool              `json:"isError"`
+	MaxFeePerBlobGas     base.Gas          `json:"maxFeePerBlobGas"`
 	MaxFeePerGas         base.Gas          `json:"maxFeePerGas"`
 	MaxPriorityFeePerGas base.Gas          `json:"maxPriorityFeePerGas"`
 	Nonce                base.Value        `json:"nonce"`
@@ -371,6 +373,13 @@ func (s *Transaction) CacheLocations() (string, string, string) {
 	return directory, paddedId, "bin"
 }
 
+// StaleBefore returns this type's stale rule (stale_before in its class definition): a saved copy
+// written by a version before the first value, for a block at or after the fork named by the
+// second, is thrown away and fetched again. The third value is this copy's block.
+func (s *Transaction) StaleBefore() (string, string, base.Blknum) {
+	return "6.8.0", "dencun", s.BlockNumber
+}
+
 func (s *Transaction) MarshalCache(writer io.Writer) (err error) {
 	// ArticulatedTx
 	optArticulatedTx := &cache.Optional[Function]{
@@ -427,6 +436,11 @@ func (s *Transaction) MarshalCache(writer io.Writer) (err error) {
 
 	// IsError
 	if err = base.WriteValue(writer, s.IsError); err != nil {
+		return err
+	}
+
+	// MaxFeePerBlobGas
+	if err = base.WriteValue(writer, s.MaxFeePerBlobGas); err != nil {
 		return err
 	}
 
@@ -543,6 +557,15 @@ func (s *Transaction) UnmarshalCache(fileVersion uint64, reader io.Reader) (err 
 	// IsError
 	if err = base.ReadValue(reader, &s.IsError, fileVersion); err != nil {
 		return err
+	}
+
+	// MaxFeePerBlobGas
+	vMaxFeePerBlobGas := version.NewVersion("6.7.9")
+	if fileVersion > vMaxFeePerBlobGas.Uint64() {
+		// MaxFeePerBlobGas
+		if err = base.ReadValue(reader, &s.MaxFeePerBlobGas, fileVersion); err != nil {
+			return err
+		}
 	}
 
 	// MaxFeePerGas

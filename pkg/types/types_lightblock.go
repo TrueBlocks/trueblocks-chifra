@@ -24,8 +24,10 @@ import (
 
 type LightBlock struct {
 	BaseFeePerGas base.Gas         `json:"baseFeePerGas"`
+	BlobGasUsed   base.Gas         `json:"blobGasUsed,omitempty"`
 	BlockNumber   base.Blknum      `json:"blockNumber"`
 	Difficulty    base.Value       `json:"difficulty"`
+	ExcessBlobGas base.Gas         `json:"excessBlobGas,omitempty"`
 	GasLimit      base.Gas         `json:"gasLimit"`
 	GasUsed       base.Gas         `json:"gasUsed"`
 	Hash          base.Hash        `json:"hash"`
@@ -159,9 +161,21 @@ func (s *LightBlock) CacheLocations() (string, string, string) {
 	return directory, paddedId, "bin"
 }
 
+// StaleBefore returns this type's stale rule (stale_before in its class definition): a saved copy
+// written by a version before the first value, for a block at or after the fork named by the
+// second, is thrown away and fetched again. The third value is this copy's block.
+func (s *LightBlock) StaleBefore() (string, string, base.Blknum) {
+	return "6.8.0", "dencun", s.BlockNumber
+}
+
 func (s *LightBlock) MarshalCache(writer io.Writer) (err error) {
 	// BaseFeePerGas
 	if err = base.WriteValue(writer, s.BaseFeePerGas); err != nil {
+		return err
+	}
+
+	// BlobGasUsed
+	if err = base.WriteValue(writer, s.BlobGasUsed); err != nil {
 		return err
 	}
 
@@ -172,6 +186,11 @@ func (s *LightBlock) MarshalCache(writer io.Writer) (err error) {
 
 	// Difficulty
 	if err = base.WriteValue(writer, s.Difficulty); err != nil {
+		return err
+	}
+
+	// ExcessBlobGas
+	if err = base.WriteValue(writer, s.ExcessBlobGas); err != nil {
 		return err
 	}
 
@@ -247,6 +266,15 @@ func (s *LightBlock) UnmarshalCache(fileVersion uint64, reader io.Reader) (err e
 		}
 	}
 
+	// BlobGasUsed
+	vBlobGasUsed := version.NewVersion("6.7.9")
+	if fileVersion > vBlobGasUsed.Uint64() {
+		// BlobGasUsed
+		if err = base.ReadValue(reader, &s.BlobGasUsed, fileVersion); err != nil {
+			return err
+		}
+	}
+
 	// BlockNumber
 	if err = base.ReadValue(reader, &s.BlockNumber, fileVersion); err != nil {
 		return err
@@ -255,6 +283,15 @@ func (s *LightBlock) UnmarshalCache(fileVersion uint64, reader io.Reader) (err e
 	// Difficulty
 	if err = base.ReadValue(reader, &s.Difficulty, fileVersion); err != nil {
 		return err
+	}
+
+	// ExcessBlobGas
+	vExcessBlobGas := version.NewVersion("6.7.9")
+	if fileVersion > vExcessBlobGas.Uint64() {
+		// ExcessBlobGas
+		if err = base.ReadValue(reader, &s.ExcessBlobGas, fileVersion); err != nil {
+			return err
+		}
 	}
 
 	// GasLimit

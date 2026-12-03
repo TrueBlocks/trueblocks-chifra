@@ -18,6 +18,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/version"
 )
 
 // EXISTING_CODE
@@ -30,6 +31,7 @@ type Statement struct {
 	Asset               base.Address    `json:"asset"`
 	AssetName           string          `json:"assetName,omitempty"`
 	BegBal              base.Wei        `json:"begBal"`
+	BlobGasOut          base.Wei        `json:"blobGasOut,omitempty"`
 	BlockNumber         base.Blknum     `json:"blockNumber"`
 	CorrectAmountIn     base.Wei        `json:"correctAmountIn,omitempty"`
 	CorrectAmountOut    base.Wei        `json:"correctAmountOut,omitempty"`
@@ -247,6 +249,13 @@ func (s *StatementGroup) CacheLocations() (string, string, string) {
 	return directory, paddedId, "bin"
 }
 
+// StaleBefore returns this type's stale rule (stale_before in its class definition): a saved copy
+// written by a version before the first value, for a block at or after the fork named by the
+// second, is thrown away and fetched again. The third value is this copy's block.
+func (s *StatementGroup) StaleBefore() (string, string, base.Blknum) {
+	return "6.8.0", "dencun", s.BlockNumber
+}
+
 type StatementGroup struct {
 	BlockNumber      base.Blknum
 	TransactionIndex base.Txnum
@@ -286,6 +295,11 @@ func (s *Statement) MarshalCache(writer io.Writer) (err error) {
 
 	// BegBal
 	if err = base.WriteValue(writer, &s.BegBal); err != nil {
+		return err
+	}
+
+	// BlobGasOut
+	if err = base.WriteValue(writer, &s.BlobGasOut); err != nil {
 		return err
 	}
 
@@ -470,6 +484,15 @@ func (s *Statement) UnmarshalCache(fileVersion uint64, reader io.Reader) (err er
 	// BegBal
 	if err = base.ReadValue(reader, &s.BegBal, fileVersion); err != nil {
 		return err
+	}
+
+	// BlobGasOut
+	vBlobGasOut := version.NewVersion("6.7.9")
+	if fileVersion > vBlobGasOut.Uint64() {
+		// BlobGasOut
+		if err = base.ReadValue(reader, &s.BlobGasOut, fileVersion); err != nil {
+			return err
+		}
 	}
 
 	// BlockNumber
