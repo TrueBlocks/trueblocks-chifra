@@ -38,6 +38,14 @@ func (trans *Transaction) ToTransfer(holder base.Address) (*Transfer, error) {
 		gasOut := new(base.Wei).Mul(gasUsed, gasPrice)
 		xfr.AmountOut = trans.Value
 		xfr.GasOut = *gasOut
+
+		// The blob fee (blob transactions only, post Dencun) is paid by the sender like gas.
+		blobGasUsed, blobGasPrice := new(base.Wei), new(base.Wei)
+		if trans.Receipt != nil {
+			blobGasUsed.SetUint64(uint64(trans.Receipt.BlobGasUsed))
+			blobGasPrice.SetUint64(uint64(trans.Receipt.BlobGasPrice))
+		}
+		xfr.BlobGasOut = *new(base.Wei).Mul(blobGasUsed, blobGasPrice)
 	}
 
 	if isRecipient {

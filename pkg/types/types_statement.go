@@ -691,6 +691,7 @@ type StatementCalcs struct {
 	EndBalDiffEth          string   `json:"endBalDiffEth,omitempty"`
 	EndBalEth              string   `json:"endBalEth,omitempty"`
 	GasOutEth              string   `json:"gasOutEth,omitempty"`
+	BlobGasOutEth          string   `json:"blobGasOutEth,omitempty"`
 	InternalInEth          string   `json:"internalInEth,omitempty"`
 	InternalOutEth         string   `json:"internalOutEth,omitempty"`
 	MinerBaseRewardInEth   string   `json:"minerBaseRewardInEth,omitempty"`
@@ -859,6 +860,7 @@ func (s *Statement) TotalOut() *base.Wei {
 		s.CorrectEndBalOut,
 		s.SelfDestructOut,
 		s.GasOut,
+		s.BlobGasOut,
 	}
 
 	sum := base.NewWei(0)
@@ -871,7 +873,8 @@ func (s *Statement) TotalOut() *base.Wei {
 
 func (s *Statement) TotalOutLessGas() *base.Wei {
 	totalOut := s.TotalOut()
-	return totalOut.Sub(totalOut, &s.GasOut)
+	totalOut = totalOut.Sub(totalOut, &s.GasOut)
+	return totalOut.Sub(totalOut, &s.BlobGasOut)
 }
 
 func (s Statement) Report() string {

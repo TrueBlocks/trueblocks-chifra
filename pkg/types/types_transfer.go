@@ -202,6 +202,7 @@ func (s *Transfer) TotalOut() *base.Wei {
 		s.AmountOut,
 		s.InternalOut,
 		s.GasOut,
+		s.BlobGasOut,
 		s.SelfDestructOut,
 	}
 
@@ -242,6 +243,7 @@ func (s *Transfer) ToStatement(trans *Transaction, asEther bool) *Statement {
 		AmountOut:           s.AmountOut,
 		InternalOut:         s.InternalOut,
 		GasOut:              s.GasOut,
+		BlobGasOut:          s.BlobGasOut,
 		SelfDestructOut:     s.SelfDestructOut,
 		TransactionHash:     trans.Hash,
 		Timestamp:           trans.Timestamp,

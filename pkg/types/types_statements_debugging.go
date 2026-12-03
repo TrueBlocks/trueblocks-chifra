@@ -76,6 +76,7 @@ func (s *Statement) DebugStatement(node *AppNode[Transaction]) {
 	reportE("   correctEndBalOut:   ", &s.CorrectEndBalOut)
 	reportE("   selfDestructOut:    ", &s.SelfDestructOut)
 	reportE("   gasOut:             ", &s.GasOut)
+	reportE("   blobGasOut:         ", &s.BlobGasOut)
 	logger.TestLog(len(s.CorrectingReasons) > 0, "   correctingReasons:  ", strings.Trim(s.CorrectingReasons, ","))
 	logger.TestLog(true, "   material:           ", s.IsMaterial())
 	logger.TestLog(true, "   reconciled:         ", s.Reconciled())
