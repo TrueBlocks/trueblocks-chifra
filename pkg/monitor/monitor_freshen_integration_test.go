@@ -31,7 +31,7 @@ func Test_FreshenMonitors(t *testing.T) {
 		t.Error("Expected:", expected, "\ngot:", got)
 	}
 
-	os.Setenv("FAKE_FINAL_BLOCK", "2500000")
+	os.Setenv("TB_MAX_TESTING_BLOCK", "2500000")
 	monitorArray := make([]Monitor, 0, len(addrs))
 	var updater = NewUpdater(utils.GetTestChain(), true, false /* skipFreshen */, addrs)
 	_, err := updater.FreshenMonitors(&monitorArray)
@@ -39,14 +39,13 @@ func Test_FreshenMonitors(t *testing.T) {
 		t.Error(err)
 	}
 
-	// TODO: Does FAKE_FINAL_BLOCK work? Does it have to?
-	// got = mon.String()
-	// expected = "0x846a9cb5593483b59bb386f5a878fbb2a0d1d8dc\t351\t2816\t0"
-	// if expected != got {
-	// 	t.Error("Expected:", expected, "\ngot:", got)
-	// }
+	got = mon.String()
+	expected = "0x846a9cb5593483b59bb386f5a878fbb2a0d1d8dc\t351\t2816\t0"
+	if expected != got {
+		t.Error("Expected:", expected, "\ngot:", got)
+	}
 
-	os.Setenv("FAKE_FINAL_BLOCK", "")
+	os.Setenv("TB_MAX_TESTING_BLOCK", "")
 	// Must reset this or use a different one. We'll just reset it.
 	updater = NewUpdater(utils.GetTestChain(), true, false /* skipFreshen */, addrs)
 	_, err = updater.FreshenMonitors(&monitorArray)

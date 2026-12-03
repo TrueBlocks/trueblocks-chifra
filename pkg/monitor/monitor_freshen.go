@@ -52,7 +52,16 @@ func NewUpdater(chain string, testMode, skipFreshen bool, addrs []string) Monito
 	}
 }
 
-const maxTestingBlock = 17000000
+// defaultMaxTestingBlock is the last block test mode freshens monitors to, unless
+// TB_MAX_TESTING_BLOCK says otherwise (one test can raise or lower it in its .env file).
+const defaultMaxTestingBlock = 17000000
+
+func maxTestingBlock() base.Blknum {
+	if val := os.Getenv("TB_MAX_TESTING_BLOCK"); len(val) > 0 {
+		return base.MustParseBlknum(val)
+	}
+	return defaultMaxTestingBlock
+}
 
 // mutexesPerAddress map stores mutex for each address that is being/has been freshened
 var mutexesPerAddress = make(map[string]*sync.Mutex)
@@ -138,6 +147,7 @@ func (updater *MonitorUpdate) FreshenMonitors(monitorArray *[]Monitor) (bool, er
 	var wg sync.WaitGroup
 	resultChannel := make(chan []index.AppearanceResult, len(files))
 
+	lastTestingBlock := maxTestingBlock()
 	taskCount := 0
 	for _, info := range files {
 		if canceled {
@@ -156,14 +166,7 @@ func (updater *MonitorUpdate) FreshenMonitors(monitorArray *[]Monitor) (bool, er
 				continue
 			}
 
-			max := os.Getenv("FAKE_FINAL_BLOCK") // This is for testing only, please ignore
-			if len(max) > 0 {
-				if fileRange.Last > base.MustParseBlknum(max) {
-					continue
-				}
-			}
-
-			if updater.TestMode && fileRange.Last > maxTestingBlock {
+			if updater.TestMode && fileRange.Last > lastTestingBlock {
 				continue
 			}
 
