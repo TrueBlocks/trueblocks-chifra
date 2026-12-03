@@ -74,6 +74,8 @@ func (s *Block) Model(chain, format string, verbose bool, extraOpts map[string]a
 		"baseFeePerGas",
 		"gasLimit",
 		"gasUsed",
+		"blobGasUsed",
+		"excessBlobGas",
 	}
 
 	if format == "json" {
@@ -117,6 +119,14 @@ func (s *Block) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 	}
 
 	// EXISTING_CODE
+	// Blob values are always columns in text and csv; in json they appear only when non-zero.
+	if p.Format != "json" || s.BlobGasUsed != 0 {
+		model["blobGasUsed"] = s.BlobGasUsed
+	}
+	if p.Format != "json" || s.ExcessBlobGas != 0 {
+		model["excessBlobGas"] = s.ExcessBlobGas
+	}
+
 	if p.Format == "json" {
 		// If we wanted just transactions' hashes, we would return earlier. So here we know that we
 		// have transactions as objects and want to load models for them to be able to display them

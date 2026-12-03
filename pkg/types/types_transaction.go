@@ -111,6 +111,7 @@ func (s *Transaction) Model(chain, format string, verbose bool, extraOpts map[st
 		"gasPrice",
 		"gasUsed",
 		"gasCost",
+		"blobGasCost",
 		"hash",
 		"isError",
 		"encoding",
@@ -189,6 +190,9 @@ func (s *Transaction) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 		if s.MaxPriorityFeePerGas > 0 {
 			model["maxPriorityFeePerGas"] = s.MaxPriorityFeePerGas
 		}
+		if s.MaxFeePerBlobGas > 0 {
+			model["maxFeePerBlobGas"] = s.MaxFeePerBlobGas
+		}
 		if len(s.TransactionType) > 0 && s.TransactionType != "0x0" {
 			model["type"] = s.TransactionType
 		}
@@ -225,6 +229,11 @@ func (s *Transaction) CalcMap(p *ModelProps) map[string]any {
 	}
 
 	// EXISTING_CODE
+	// The blob cost is always a column in text and csv; in json it appears only when non-zero.
+	if blobGasCost := s.BlobGasCost(); p.Format != "json" || blobGasCost != 0 {
+		model["blobGasCost"] = blobGasCost
+	}
+
 	// TODO: Shouldn't this use the Function model - the answer is yes?
 	var articulatedTx map[string]any
 	isArticulated := p.ExtraOpts["articulate"] == true && s.ArticulatedTx != nil
@@ -269,6 +278,12 @@ func (s *Transaction) CalcMap(p *ModelProps) map[string]any {
 				"effectiveGasPrice": s.Receipt.EffectiveGasPrice,
 				"gasUsed":           s.Receipt.GasUsed,
 				"status":            status,
+			}
+			if s.Receipt.BlobGasUsed != 0 {
+				receiptModel["blobGasUsed"] = s.Receipt.BlobGasUsed
+			}
+			if s.Receipt.BlobGasPrice != 0 {
+				receiptModel["blobGasPrice"] = s.Receipt.BlobGasPrice
 			}
 
 			// TODO: We've already made a copy of the data that we've queried from the chain,
@@ -711,6 +726,15 @@ func (s *Transaction) GasCost() base.Gas {
 		return 0
 	}
 	return s.GasPrice * s.Receipt.GasUsed
+}
+
+// BlobGasCost is what the sender paid for blob space (blob transactions only, post Dencun),
+// computed like GasCost.
+func (s *Transaction) BlobGasCost() base.Gas {
+	if s.Receipt == nil {
+		return 0
+	}
+	return s.Receipt.BlobGasPrice * s.Receipt.BlobGasUsed
 }
 
 // EXISTING_CODE

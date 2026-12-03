@@ -106,7 +106,7 @@ func (s *Statement) Model(chain, format string, verbose bool, extraOpts map[stri
 		"selfDestructIn", "minerBaseRewardIn", "minerNephewRewardIn",
 		"minerTxFeeIn", "minerUncleRewardIn", "prefundIn", "totalOut", "amountOut", "internalOut",
 		"correctBegBalOut", "correctAmountOut", "correctEndBalOut", "selfDestructOut",
-		"gasOut", "prevBal", "begBalDiff", "endBalDiff", "endBalCalc", "correctingReasons",
+		"gasOut", "blobGasOut", "prevBal", "begBalDiff", "endBalDiff", "endBalCalc", "correctingReasons",
 	}
 
 	if extraOpts["ether"] == true {
@@ -115,7 +115,7 @@ func (s *Statement) Model(chain, format string, verbose bool, extraOpts map[stri
 			"minerBaseRewardInEth", "minerNephewRewardInEth", "minerTxFeeInEth",
 			"minerUncleRewardInEth", "correctBegBalInEth", "correctAmountInEth", "correctEndBalInEth",
 			"prefundInEth", "totalOutEth", "amountOutEth", "internalOutEth", "correctBegBalOutEth",
-			"correctAmountOutEth", "correctEndBalOutEth", "selfDestructOutEth", "gasOutEth",
+			"correctAmountOutEth", "correctEndBalOutEth", "selfDestructOutEth", "gasOutEth", "blobGasOutEth",
 			"begBalDiffEth", "endBalDiffEth", "endBalCalcEth", "prevBalEth"}...)
 	}
 	// EXISTING_CODE
@@ -177,6 +177,10 @@ func (s *Statement) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 	}
 
 	// EXISTING_CODE
+	// The blob value is always a column in text and csv; in json it appears only when non-zero.
+	if p.Format != "json" || !s.BlobGasOut.IsZero() {
+		model["blobGasOut"] = s.BlobGasOut.Text(10)
+	}
 	// EXISTING_CODE
 
 	return labelAddresses(p, model, needed)
@@ -216,6 +220,9 @@ func (s *Statement) CalcMap(p *ModelProps) map[string]any {
 		model["endBalDiffEth"] = s.EndBalDiff().ToFloatString(decimals)
 		model["endBalEth"] = s.EndBal.ToFloatString(decimals)
 		model["gasOutEth"] = s.GasOut.ToFloatString(decimals)
+		if p.Format != "json" || !s.BlobGasOut.IsZero() {
+			model["blobGasOutEth"] = s.BlobGasOut.ToFloatString(decimals)
+		}
 		model["internalInEth"] = s.InternalIn.ToFloatString(decimals)
 		model["internalOutEth"] = s.InternalOut.ToFloatString(decimals)
 		model["minerBaseRewardInEth"] = s.MinerBaseRewardIn.ToFloatString(decimals)

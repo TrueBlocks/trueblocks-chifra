@@ -73,6 +73,8 @@ func (s *Receipt) Model(chain, format string, verbose bool, extraOpts map[string
 		"transactionHash",
 		"status",
 		"gasUsed",
+		"blobGasUsed",
+		"blobGasPrice",
 	}
 
 	if format != "json" {
@@ -119,6 +121,13 @@ func (s *Receipt) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 	}
 
 	// EXISTING_CODE
+	// Blob values are always columns in text and csv; in json they appear only when non-zero.
+	if p.Format != "json" || s.BlobGasUsed != 0 {
+		model["blobGasUsed"] = s.BlobGasUsed
+	}
+	if p.Format != "json" || s.BlobGasPrice != 0 {
+		model["blobGasPrice"] = s.BlobGasPrice
+	}
 	// EXISTING_CODE
 
 	return labelAddresses(p, model, needed)
