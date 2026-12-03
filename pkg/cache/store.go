@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -24,6 +25,7 @@ var ErrCanceled = errors.New("write canceled")
 type Store struct {
 	resolvedPaths map[Locator]string
 	location      Storer
+	chain         string
 	rootDir       string
 	enabled       bool
 	enabledMap    map[walk.CacheType]bool
@@ -54,6 +56,7 @@ func NewStore(options *StoreOptions) (*Store, error) {
 	}
 	return &Store{
 		location:      location,
+		chain:         options.Chain,
 		rootDir:       options.rootDir(),
 		enabled:       options.Enabled || options.Location == MemoryCache,
 		enabledMap:    enabledMap,
@@ -126,13 +129,33 @@ func (s *Store) ReadFromStore(value Locator) error {
 		if reader, err := s.location.Reader(itemPath); err != nil {
 			return err
 		} else {
-			defer reader.Close()
+			// The reader is closed by hand, not deferred: the memory store stays locked while a
+			// reader is open, and a stale copy is removed below.
 			buffer := new(bytes.Buffer)
-			if _, err = buffer.ReadFrom(reader); err != nil {
+			item := NewItem(buffer)
+			_, err = io.CopyN(buffer, reader, HeaderByteSize)
+			if err != nil && err != io.EOF {
+				reader.Close()
 				return err
 			}
-			item := NewItem(buffer)
-			err = item.Decode(value)
+			if err == nil {
+				var h *header
+				if h, err = item.readHeader(); err == nil && isStale(s.chain, h.FileVersion, value) {
+					// A copy written before its type's stale rule, for a block the rule covers,
+					// is missing fields. Remove it without reading the rest and report a miss.
+					reader.Close()
+					_ = s.location.Remove(itemPath)
+					return fmt.Errorf("%s: stale copy: %w", itemPath, locations.ErrNotFound)
+				}
+			}
+			if err == nil {
+				if _, err = buffer.ReadFrom(reader); err != nil {
+					reader.Close()
+					return err
+				}
+				err = item.unmarshal(value)
+			}
+			reader.Close()
 			if err != nil {
 				_ = os.Remove(itemPath)
 			}
