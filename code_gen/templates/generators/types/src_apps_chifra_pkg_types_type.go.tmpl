@@ -104,7 +104,14 @@ func (s *{{.ClassOrClassGroup}}) CacheLocations() (string, string, string) {
 	directory := filepath.Join(subFolder, filepath.Join(parts...))
 	return directory, paddedId, "bin"{{end}}
 }
-
+{{if .HasStaleRule}}
+// StaleBefore returns this type's stale rule (stale_before in its class definition): a saved copy
+// written by a version before the first value, for a block at or after the fork named by the
+// second, is thrown away and fetched again. The third value is this copy's block.
+func (s *{{.ClassOrClassGroup}}) StaleBefore() (string, string, base.Blknum) {
+	return "{{.StaleVersion}}", "{{.StaleFork}}", s.BlockNumber
+}
+{{end}}
 {{if .IsCacheAsGroup}}
 type {{.ClassOrClassGroup}} struct {
 	BlockNumber      base.Blknum

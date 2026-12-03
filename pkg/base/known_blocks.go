@@ -6,6 +6,7 @@ var (
 	London         = "london"
 	Merge          = "merge"
 	Shanghai       = "shanghai"
+	Dencun         = "dencun"
 	FirstTrace     = "first_trace"
 )
 
@@ -16,6 +17,7 @@ var knownBlocks = map[string]map[string]Blknum{
 		London:         12965000,
 		Merge:          15537393,
 		Shanghai:       17034870,
+		Dencun:         19426587,
 	},
 	"sepolia": {
 		Merge:    1450409,
@@ -26,6 +28,17 @@ var knownBlocks = map[string]map[string]Blknum{
 	},
 }
 
+// KnownBlock returns the block at which the named fork happened on the chain, or zero if the
+// chain or the fork is not in the table.
 func KnownBlock(chain, blockName string) Blknum {
 	return knownBlocks[chain][blockName]
+}
+
+// IsKnownBlockName returns true if the name is one of the forks above (on any chain).
+func IsKnownBlockName(blockName string) bool {
+	switch blockName {
+	case Byzantium, Constantinople, London, Merge, Shanghai, Dencun, FirstTrace:
+		return true
+	}
+	return false
 }
