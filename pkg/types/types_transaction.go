@@ -111,6 +111,8 @@ func (s *Transaction) Model(chain, format string, verbose bool, extraOpts map[st
 		"gasPrice",
 		"gasUsed",
 		"gasCost",
+		"blobGasPrice",
+		"blobGasUsed",
 		"blobGasCost",
 		"hash",
 		"isError",
@@ -229,7 +231,18 @@ func (s *Transaction) CalcMap(p *ModelProps) map[string]any {
 	}
 
 	// EXISTING_CODE
-	// The blob cost is always a column in text and csv; in json it appears only when non-zero.
+	// Blob values mirror gasPrice, gasUsed and gasCost: always columns in text and csv; in json
+	// they appear only when non-zero. Price and amount come from the receipt.
+	var blobGasPrice, blobGasUsed base.Gas
+	if s.Receipt != nil {
+		blobGasPrice, blobGasUsed = s.Receipt.BlobGasPrice, s.Receipt.BlobGasUsed
+	}
+	if p.Format != "json" || blobGasPrice != 0 {
+		model["blobGasPrice"] = blobGasPrice
+	}
+	if p.Format != "json" || blobGasUsed != 0 {
+		model["blobGasUsed"] = blobGasUsed
+	}
 	if blobGasCost := s.BlobGasCost(); p.Format != "json" || blobGasCost != 0 {
 		model["blobGasCost"] = blobGasCost
 	}
