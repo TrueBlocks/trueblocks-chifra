@@ -63,7 +63,7 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 				}
 			} else {
 				logger.TestLog(true, fmt.Sprintf("Attempting to reconcile top-level ETH transfer: %s-%s", base.FAKE_ETH_ADDRESS.Hex(), r.Opts.AccountFor.Hex()))
-				reconciled, err := r.trialBalance("top-level", stmt, node, false, balances)
+				reconciled, err := r.trialBalanceUndoOnFail("top-level", stmt, node, balances)
 				if err != nil {
 					debugFail(3)
 					logger.TestLog(true, "Error in trialBalance for top-level:", err)
@@ -166,6 +166,26 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 
 	err = r.statementsToCache(trans, results)
 	return results, err
+}
+
+// -----------------------------------------------------------------
+// trialBalanceUndoOnFail runs a trial balance that will be thrown away if it fails (the top-level
+// try, which is followed by a trace try). A trial balance records its calculated ending balance as
+// the running balance even when it fails; left in place, that wrong balance would become the next
+// try's beginning balance and make the next try look like a later statement in the same block.
+// So on failure the running balance is put back as it was (see #4045).
+func (r *Reconciler) trialBalanceUndoOnFail(reason string, stmt *types.Statement, node *types.AppNode[types.Transaction], balances map[balanceOptions]*base.Wei) (bool, error) {
+	key := newAssetHolderKey(stmt.Asset, stmt.AccountedFor)
+	saved, hadSaved := r.Running[key]
+	reconciled, err := r.trialBalance(reason, stmt, node, false, balances)
+	if err == nil && !reconciled {
+		if hadSaved {
+			r.Running[key] = saved
+		} else {
+			delete(r.Running, key)
+		}
+	}
+	return reconciled, err
 }
 
 // -----------------------------------------------------------------

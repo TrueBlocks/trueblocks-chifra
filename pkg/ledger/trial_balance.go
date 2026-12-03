@@ -188,7 +188,6 @@ func (r *Reconciler) case4MidLast(key assetHolder, reason string, stmt *types.St
 	stmt.BegBal = running.amt
 	stmt.PrevBal = stmt.BegBal
 	newEndBal := stmt.EndBalCalc()
-	stmt.EndBal = *newEndBal
 
 	var blockchainEndBal base.Wei
 	balOpts := balanceOptions{
@@ -201,6 +200,11 @@ func (r *Reconciler) case4MidLast(key assetHolder, reason string, stmt *types.St
 	} else {
 		blockchainEndBal = *e
 	}
+
+	// This is the last statement in the block, so its ending balance is the chain's balance at the
+	// end of the block. Using the calculated balance instead would make the statement agree with
+	// itself, so a gap would be reported as reconciled and never corrected (see #4045).
+	stmt.EndBal = blockchainEndBal
 
 	reconciled := newEndBal.Cmp(&blockchainEndBal) == 0
 	if !reconciled && correct {
