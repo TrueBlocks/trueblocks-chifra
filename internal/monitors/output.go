@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
 	outputHelpers "github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output/helpers"
@@ -83,6 +84,8 @@ func (opts *MonitorsOptions) MonitorsInternal(rCtx *output.RenderCtx) error {
 		err = opts.HandleClean(rCtx)
 	} else if opts.List {
 		err = opts.HandleList(rCtx)
+	} else if opts.Truncate != base.NOPOSN {
+		err = opts.HandleTruncate(rCtx)
 	} else if opts.anyCrud() {
 		err = opts.HandleCrud(rCtx)
 	} else {

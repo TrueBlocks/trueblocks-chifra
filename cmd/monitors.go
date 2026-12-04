@@ -47,7 +47,8 @@ const longMonitors = `Purpose:
 const notesMonitors = `
 Notes:
   - An address must be either an ENS name or start with '0x' and be forty-two characters long.
-  - If no address is presented to the --clean command, all existing monitors will be cleaned.`
+  - If no address is presented to the --clean command, all existing monitors will be cleaned.
+  - The --truncate option needs one or more addresses or --all. An address with no monitor is reported in the log and skipped.`
 
 func init() {
 	var capabilities caps.Capability // capabilities for chifra monitors
@@ -64,6 +65,9 @@ func init() {
 	monitorsCmd.Flags().BoolVarP(&monitorsPkg.GetOptions().List, "list", "l", false, `list monitors in the cache (--verbose for more detail)`)
 	monitorsCmd.Flags().BoolVarP(&monitorsPkg.GetOptions().Count, "count", "U", false, `show the number of active monitors (included deleted but not removed monitors)`)
 	monitorsCmd.Flags().BoolVarP(&monitorsPkg.GetOptions().Staged, "staged", "S", false, `for --clean, --list, and --count options only, include staged monitors`)
+	monitorsCmd.Flags().Uint64VarP((*uint64)(&monitorsPkg.GetOptions().Truncate), "truncate", "n", 0, `remove appearances after this block and mark the monitor as scanned only to it`)
+	monitorsCmd.Flags().BoolVarP(&monitorsPkg.GetOptions().All, "all", "a", false, `for --truncate only, truncate every monitor rather than the given addresses`)
+	monitorsCmd.Flags().BoolVarP(&monitorsPkg.GetOptions().DryRun, "dry_run", "d", false, `for --truncate only, show what would be removed without changing anything`)
 	globals.InitGlobals("monitors", monitorsCmd, &monitorsPkg.GetOptions().Globals, capabilities)
 
 	monitorsCmd.SetUsageTemplate(UsageWithNotes(notesMonitors))

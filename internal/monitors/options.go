@@ -36,6 +36,9 @@ type MonitorsOptions struct {
 	List     bool                  `json:"list,omitempty"`     // List monitors in the cache (--verbose for more detail)
 	Count    bool                  `json:"count,omitempty"`    // Show the number of active monitors (included deleted but not removed monitors)
 	Staged   bool                  `json:"staged,omitempty"`   // For --clean, --list, and --count options only, include staged monitors
+	Truncate base.Blknum           `json:"truncate,omitempty"` // Remove appearances after this block and mark the monitor as scanned only to it
+	All      bool                  `json:"all,omitempty"`      // For --truncate only, truncate every monitor rather than the given addresses
+	DryRun   bool                  `json:"dryRun,omitempty"`   // For --truncate only, show what would be removed without changing anything
 	Globals  globals.GlobalOptions `json:"globals,omitempty"`  // The global options
 	Conn     *rpc.Connection       `json:"conn,omitempty"`     // The connection to the RPC server
 	BadFlag  error                 `json:"badFlag,omitempty"`  // An error flag if needed
@@ -43,7 +46,9 @@ type MonitorsOptions struct {
 	// EXISTING_CODE
 }
 
-var defaultMonitorsOptions = MonitorsOptions{}
+var defaultMonitorsOptions = MonitorsOptions{
+	Truncate: base.NOPOSN,
+}
 
 // testLog is used only during testing to export the options for this test case.
 func (opts *MonitorsOptions) testLog() {
@@ -55,6 +60,9 @@ func (opts *MonitorsOptions) testLog() {
 	logger.TestLog(opts.List, "List: ", opts.List)
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
 	logger.TestLog(opts.Staged, "Staged: ", opts.Staged)
+	logger.TestLog(opts.Truncate != base.NOPOSN, "Truncate: ", opts.Truncate)
+	logger.TestLog(opts.All, "All: ", opts.All)
+	logger.TestLog(opts.DryRun, "DryRun: ", opts.DryRun)
 	opts.Conn.TestLog()
 	opts.Globals.TestLog()
 }
@@ -78,6 +86,7 @@ func MonitorsFinishParseInternal(w io.Writer, values url.Values) *MonitorsOption
 	copy := defaultMonitorsOptions
 	copy.Globals.Caps = getCaps()
 	opts := &copy
+	opts.Truncate = base.NOPOSN
 	for key, value := range values {
 		switch key {
 		case "addrs":
@@ -99,6 +108,12 @@ func MonitorsFinishParseInternal(w io.Writer, values url.Values) *MonitorsOption
 			opts.Count = true
 		case "staged":
 			opts.Staged = true
+		case "truncate":
+			opts.Truncate = base.MustParseBlknum(value[0])
+		case "all":
+			opts.All = true
+		case "dryRun":
+			opts.DryRun = true
 		default:
 			if !copy.Globals.Caps.HasKey(key) {
 				err := validate.Usage("Invalid key ({0}) in {1} route.", key, "monitors")
@@ -142,6 +157,9 @@ func monitorsFinishParse(args []string) *MonitorsOptions {
 			opts.Addrs = append(opts.Addrs, arg)
 		}
 	}
+	if opts.Truncate == 0 {
+		opts.Truncate = base.NOPOSN
+	}
 	// EXISTING_CODE
 	opts.Addrs, _ = opts.Conn.GetEnsAddresses(opts.Addrs)
 	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
@@ -177,6 +195,7 @@ func ResetOptions(testMode bool) {
 	opts.Globals.Caps = getCaps()
 	// EXISTING_CODE
 	// EXISTING_CODE
+	opts.Truncate = base.NOPOSN
 	defaultMonitorsOptions = opts
 }
 

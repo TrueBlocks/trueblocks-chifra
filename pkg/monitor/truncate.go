@@ -15,6 +15,13 @@ func (mon *Monitor) TruncateTo(chain string, num uint32) (bool, error) {
 		return false, err
 
 	} else if cnt == 0 {
+		// Nothing to remove, but the monitor must still be marked as scanned no further than num,
+		// or the next scan would start after it and miss the corrected appearances.
+		if num < mon.Header.LastScanned {
+			mon.Close()
+			return false, mon.WriteMonHeader(mon.Deleted, num, true /* force */)
+		}
+		mon.Close()
 		return false, nil
 
 	} else {
