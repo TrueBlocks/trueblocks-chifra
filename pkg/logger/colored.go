@@ -4,7 +4,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/colors"
 )
 
-func toColored(s severity, color string, v ...any) {
+func toColored(s Severity, color string, v ...any) {
 	if firstElement, ok := v[0].(string); ok {
 		v[0] = color + firstElement
 	} else {

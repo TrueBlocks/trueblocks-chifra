@@ -10,16 +10,18 @@ import (
 	"math"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/colors"
 	"golang.org/x/term"
 )
 
-type severity int
+// Severity is the level of a log line. It is passed to a PrefixFormatter.
+type Severity int
 
 const (
-	progress severity = iota
+	progress Severity = iota
 	infoC             // colored table
 	info
 	test
@@ -27,7 +29,22 @@ const (
 	err
 )
 
-var severityToLabel = map[severity]string{
+// The severities a PrefixFormatter may receive.
+const (
+	SevProgress = progress
+	SevInfoC    = infoC
+	SevInfo     = info
+	SevTest     = test
+	SevWarning  = warning
+	SevError    = err
+)
+
+// String returns the label the default prefix uses for the severity (INFO, WARN, EROR and so on).
+func (s Severity) String() string {
+	return severityToLabel[s]
+}
+
+var severityToLabel = map[Severity]string{
 	progress: "PROG",
 	infoC:    "INFO",
 	info:     "INFO",
@@ -77,6 +94,34 @@ func ToggleDecoration() {
 	decorationOff = !decorationOff
 }
 
+// PrefixFormatter returns the text written at the start of each log line. Returning "" writes
+// no prefix. It is called for every line, possibly from many goroutines at once, so it must be
+// fast and safe for concurrent use.
+type PrefixFormatter func(sev Severity, t time.Time) string
+
+var prefixFormatter atomic.Pointer[PrefixFormatter]
+
+// SetPrefixFormatter installs a function that writes the start of each log line in place of the
+// default ("INFO[02-01|15:04:05.000] "). Passing nil restores the default. ToggleDecoration still
+// turns the prefix off entirely, whichever formatter is installed.
+func SetPrefixFormatter(f PrefixFormatter) {
+	if f == nil {
+		prefixFormatter.Store(nil)
+		return
+	}
+	prefixFormatter.Store(&f)
+}
+
+// defaultPrefix is the severity label and the time, or DATE|TIME when timing is off (as in test
+// mode, so test output does not change from run to run).
+func defaultPrefix(sev Severity, t time.Time) string {
+	timeDatePart := "DATE|TIME"
+	if timingMode {
+		timeDatePart = t.Format("02-01|15:04:05.000")
+	}
+	return fmt.Sprintf("%s[%s] ", severityToLabel[sev], timeDatePart)
+}
+
 var loggerWriter io.Writer = nil
 
 func init() {
@@ -105,21 +150,19 @@ func GetLoggerWriter() io.Writer {
 	return loggerWriter
 }
 
-// toLog prints `a` to stderr with a label corresponding to the severity level
+// toLog prints `a` to stderr with a label corresponding to the Severity level
 // prepended (e.g. <INFO>, <EROR>, etc.)
-func toLog(sev severity, a ...interface{}) {
+func toLog(sev Severity, a ...interface{}) {
 	if loggerWriter == nil {
 		return
 	}
 
-	timeDatePart := "DATE|TIME"
-	if timingMode {
-		now := time.Now()
-		timeDatePart = now.Format("02-01|15:04:05.000")
-	}
-
 	if !decorationOff {
-		fmt.Fprintf(loggerWriter, "%s[%s] ", severityToLabel[sev], timeDatePart)
+		prefix := defaultPrefix
+		if f := prefixFormatter.Load(); f != nil {
+			prefix = *f
+		}
+		fmt.Fprint(loggerWriter, prefix(sev, time.Now()))
 	}
 	switch sev {
 	case progress:
