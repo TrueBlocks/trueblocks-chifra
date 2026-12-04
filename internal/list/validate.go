@@ -1,9 +1,14 @@
-// Copyright 2021 The TrueBlocks Authors. All rights reserved.
+// Copyright 2016, 2026 The TrueBlocks Authors. All rights reserved.
 // Use of this source code is governed by a license that can
 // be found in the LICENSE file.
+/*
+ * Parts of this file were auto generated. Edit only those parts of
+ * the code inside of 'EXISTING_CODE' tags.
+ */
 
 package listPkg
 
+// EXISTING_CODE
 import (
 	"errors"
 	"fmt"
@@ -15,19 +20,22 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/validate"
 )
 
-func (opts *ListOptions) validateList() error {
-	chain := opts.Globals.Chain
+// EXISTING_CODE
 
+// validateList checks the options of the list command. Returns an error.
+func (opts *ListOptions) validateList() error {
 	opts.testLog()
 
 	if opts.BadFlag != nil {
 		return opts.BadFlag
 	}
 
+	chain := opts.Globals.Chain
 	if !config.IsChainConfigured(chain) {
 		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
+	// EXISTING_CODE
 	if opts.LastBlock == 0 {
 		opts.LastBlock = base.NOPOSN
 	}
@@ -82,6 +90,10 @@ func (opts *ListOptions) validateList() error {
 		}
 		return err
 	}
+	// EXISTING_CODE
 
-	return nil
+	return opts.Globals.Validate()
 }
+
+// EXISTING_CODE
+// EXISTING_CODE

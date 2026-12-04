@@ -1,9 +1,14 @@
-// Copyright 2021 The TrueBlocks Authors. All rights reserved.
+// Copyright 2016, 2026 The TrueBlocks Authors. All rights reserved.
 // Use of this source code is governed by a license that can
 // be found in the LICENSE file.
+/*
+ * Parts of this file were auto generated. Edit only those parts of
+ * the code inside of 'EXISTING_CODE' tags.
+ */
 
 package initPkg
 
+// EXISTING_CODE
 import (
 	"fmt"
 	"os"
@@ -17,19 +22,22 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/validate"
 )
 
-func (opts *InitOptions) validateInit() error {
-	chain := opts.Globals.Chain
+// EXISTING_CODE
 
+// validateInit checks the options of the init command. Returns an error.
+func (opts *InitOptions) validateInit() error {
 	opts.testLog()
 
 	if opts.BadFlag != nil {
 		return opts.BadFlag
 	}
 
+	chain := opts.Globals.Chain
 	if !config.IsChainConfigured(chain) {
 		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
+	// EXISTING_CODE
 	if opts.Globals.TestMode {
 		return validate.Usage("integration testing was skipped for chifra init")
 	}
@@ -72,6 +80,10 @@ This is a dangerous operation, please don't say we didn't warn you.
 			return validate.Usage(msg)
 		}
 	}
+	// EXISTING_CODE
 
 	return opts.Globals.Validate()
 }
+
+// EXISTING_CODE
+// EXISTING_CODE

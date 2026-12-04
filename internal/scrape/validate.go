@@ -1,9 +1,14 @@
-// Copyright 2021 The TrueBlocks Authors. All rights reserved.
+// Copyright 2016, 2026 The TrueBlocks Authors. All rights reserved.
 // Use of this source code is governed by a license that can
 // be found in the LICENSE file.
+/*
+ * Parts of this file were auto generated. Edit only those parts of
+ * the code inside of 'EXISTING_CODE' tags.
+ */
 
 package scrapePkg
 
+// EXISTING_CODE
 import (
 	"fmt"
 	"os"
@@ -20,20 +25,23 @@ import (
 // TODO: this is a much more elegant way to do error strings:
 // TODO: https://github.com/storj/uplink/blob/v1.7.0/bucket.go#L19
 
-func (opts *ScrapeOptions) validateScrape() error {
-	chain := opts.Globals.Chain
-	testMode := opts.Globals.TestMode
+// EXISTING_CODE
 
+// validateScrape checks the options of the scrape command. Returns an error.
+func (opts *ScrapeOptions) validateScrape() error {
 	opts.testLog()
 
 	if opts.BadFlag != nil {
 		return opts.BadFlag
 	}
 
+	chain := opts.Globals.Chain
 	if !config.IsChainConfigured(chain) {
 		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
+	// EXISTING_CODE
+	testMode := opts.Globals.TestMode
 	if opts.Notify {
 		if !NotifyConfigured() {
 			return validate.Usage("The {0} feature is {1}.", "--notify", "not properly configured. See the README.md")
@@ -92,7 +100,9 @@ func (opts *ScrapeOptions) validateScrape() error {
 		}
 	}
 
-	ret := opts.Globals.Validate()
+	if err := opts.Globals.Validate(); err != nil {
+		return err
+	}
 
 	pidPath := opts.getPidFilePath()
 	if file.FileExists(pidPath) {
@@ -115,6 +125,10 @@ func (opts *ScrapeOptions) validateScrape() error {
 	if err := file.StringToAsciiFile(pidPath, fmt.Sprintf("%d", os.Getpid())); err != nil {
 		return fmt.Errorf("creating scrape.pid file: %w", err)
 	}
+	// EXISTING_CODE
 
-	return ret
+	return opts.Globals.Validate()
 }
+
+// EXISTING_CODE
+// EXISTING_CODE

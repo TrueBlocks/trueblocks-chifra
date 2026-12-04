@@ -1,9 +1,14 @@
-// Copyright 2021 The TrueBlocks Authors. All rights reserved.
+// Copyright 2016, 2026 The TrueBlocks Authors. All rights reserved.
 // Use of this source code is governed by a license that can
 // be found in the LICENSE file.
+/*
+ * Parts of this file were auto generated. Edit only those parts of
+ * the code inside of 'EXISTING_CODE' tags.
+ */
 
 package statePkg
 
+// EXISTING_CODE
 import (
 	"errors"
 	"fmt"
@@ -15,19 +20,22 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/validate"
 )
 
-func (opts *StateOptions) validateState() error {
-	chain := opts.Globals.Chain
+// EXISTING_CODE
 
+// validateState checks the options of the state command. Returns an error.
+func (opts *StateOptions) validateState() error {
 	opts.testLog()
 
 	if opts.BadFlag != nil {
 		return opts.BadFlag
 	}
 
+	chain := opts.Globals.Chain
 	if !config.IsChainConfigured(chain) {
 		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
+	// EXISTING_CODE
 	err := validate.ValidateEnumSlice("--parts", opts.Parts, "[balance|nonce|code|proxy|deployed|accttype|some|all]")
 	if err != nil {
 		return err
@@ -142,10 +150,12 @@ func (opts *StateOptions) validateState() error {
 			return validate.Usage("The {0} requires {1}.", "query for historical state", "an archive node")
 		}
 	}
+	// EXISTING_CODE
 
 	return opts.Globals.Validate()
 }
 
+// EXISTING_CODE
 func (opts *StateOptions) checkCommands(callAddress base.Address, isSend bool) error {
 	if len(opts.Calldata) == 0 && !isSend {
 		return validate.Usage("The {0} option requires at least one command.", "--call")
@@ -169,3 +179,5 @@ func (opts *StateOptions) checkCommands(callAddress base.Address, isSend bool) e
 	}
 	return nil
 }
+
+// EXISTING_CODE

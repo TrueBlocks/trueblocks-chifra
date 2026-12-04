@@ -1,28 +1,36 @@
-// Copyright 2021 The TrueBlocks Authors. All rights reserved.
+// Copyright 2016, 2026 The TrueBlocks Authors. All rights reserved.
 // Use of this source code is governed by a license that can
 // be found in the LICENSE file.
+/*
+ * Parts of this file were auto generated. Edit only those parts of
+ * the code inside of 'EXISTING_CODE' tags.
+ */
 
 package transactionsPkg
 
+// EXISTING_CODE
 import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/validate"
 )
 
-func (opts *TransactionsOptions) validateTransactions() error {
-	chain := opts.Globals.Chain
+// EXISTING_CODE
 
+// validateTransactions checks the options of the transactions command. Returns an error.
+func (opts *TransactionsOptions) validateTransactions() error {
 	opts.testLog()
 
 	if opts.BadFlag != nil {
 		return opts.BadFlag
 	}
 
+	chain := opts.Globals.Chain
 	if !config.IsChainConfigured(chain) {
 		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
+	// EXISTING_CODE
 	if len(opts.Flow) > 0 {
 		if !opts.Uniq {
 			return validate.Usage("The {0} option is only available with the {1} option", "--flow", "--uniq")
@@ -86,6 +94,10 @@ func (opts *TransactionsOptions) validateTransactions() error {
 		}
 		return err
 	}
+	// EXISTING_CODE
 
 	return opts.Globals.Validate()
 }
+
+// EXISTING_CODE
+// EXISTING_CODE

@@ -1,9 +1,14 @@
-// Copyright 2021 The TrueBlocks Authors. All rights reserved.
+// Copyright 2016, 2026 The TrueBlocks Authors. All rights reserved.
 // Use of this source code is governed by a license that can
 // be found in the LICENSE file.
+/*
+ * Parts of this file were auto generated. Edit only those parts of
+ * the code inside of 'EXISTING_CODE' tags.
+ */
 
 package namesPkg
 
+// EXISTING_CODE
 import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
@@ -11,19 +16,26 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/validate"
 )
 
-func (opts *NamesOptions) validateNames() error {
-	chain := opts.Globals.Chain
+// EXISTING_CODE
 
+// validateNames checks the options of the names command. Returns an error.
+func (opts *NamesOptions) validateNames() error {
 	opts.testLog()
 
 	if opts.BadFlag != nil {
 		return opts.BadFlag
 	}
 
+	chain := opts.Globals.Chain
 	if !config.IsChainConfigured(chain) {
 		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
+	if err := opts.checkRelations(); err != nil {
+		return err
+	}
+
+	// EXISTING_CODE
 	if opts.Count {
 		if opts.Clean || len(opts.Autoname) > 0 || opts.anyCrud() {
 			return validate.Usage("You may not use the {0} option when editing names.", "--count")
@@ -103,6 +115,30 @@ func (opts *NamesOptions) validateNames() error {
 			// ignore this error... we'll catch it later
 		}
 	}
+	// EXISTING_CODE
 
 	return opts.Globals.Validate()
+}
+
+// EXISTING_CODE
+// EXISTING_CODE
+
+// checkRelations checks which options may be used together (generated from the relations
+// column of the option definitions).
+func (opts *NamesOptions) checkRelations() error {
+	given := map[string]bool{
+		"delete":   opts.Delete,
+		"remove":   opts.Remove,
+		"undelete": opts.Undelete,
+	}
+	display := map[string]string{
+		"delete":   "--delete",
+		"remove":   "--remove",
+		"undelete": "--undelete",
+	}
+	cruds := []string{"create", "update", "delete", "undelete", "remove"}
+	relations := []validate.Relation{
+		{Rule: "excludes", Option: "undelete", Group: "", Others: []string{"delete", "remove"}},
+	}
+	return validate.CheckRelations(given, display, cruds, relations)
 }

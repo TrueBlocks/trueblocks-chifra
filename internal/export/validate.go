@@ -1,9 +1,14 @@
-// Copyright 2021 The TrueBlocks Authors. All rights reserved.
+// Copyright 2016, 2026 The TrueBlocks Authors. All rights reserved.
 // Use of this source code is governed by a license that can
 // be found in the LICENSE file.
+/*
+ * Parts of this file were auto generated. Edit only those parts of
+ * the code inside of 'EXISTING_CODE' tags.
+ */
 
 package exportPkg
 
+// EXISTING_CODE
 import (
 	"errors"
 	"fmt"
@@ -16,24 +21,28 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/validate"
 )
 
+// EXISTING_CODE
+
+// validateExport checks the options of the export command. Returns an error.
 func (opts *ExportOptions) validateExport() error {
-	chain := opts.Globals.Chain
 	opts.testLog()
 
 	if opts.BadFlag != nil {
 		return opts.BadFlag
 	}
 
+	chain := opts.Globals.Chain
+	if !config.IsChainConfigured(chain) {
+		return validate.Usage("chain {0} is not properly configured.", chain)
+	}
+
+	// EXISTING_CODE
 	if opts.LastBlock == 0 {
 		opts.LastBlock = base.NOPOSN
 	}
 
 	if opts.MaxRecords == 0 {
 		opts.MaxRecords = 250
-	}
-
-	if !config.IsChainConfigured(chain) {
-		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
 	key := config.GetKey("trueblocks").License
@@ -214,15 +223,12 @@ func (opts *ExportOptions) validateExport() error {
 		}
 		return err
 	}
+	// EXISTING_CODE
 
 	return opts.Globals.Validate()
-	// if err != nil && strings.Contains(err.Error(), "option (ofx) must be one of") {
-	// 	// not an error
-	// 	err = nil
-	// }
-	// return err
 }
 
+// EXISTING_CODE
 func (opts *ExportOptions) tooMany() ([]string, bool) {
 	cnt := 0
 	which := []string{}
@@ -290,3 +296,5 @@ func (opts *ExportOptions) tooMany() ([]string, bool) {
 func (opts *ExportOptions) IsAccounting() bool {
 	return opts.Statements || opts.Transfers || opts.Assets
 }
+
+// EXISTING_CODE

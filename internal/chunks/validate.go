@@ -1,9 +1,14 @@
-// Copyright 2021 The TrueBlocks Authors. All rights reserved.
+// Copyright 2016, 2026 The TrueBlocks Authors. All rights reserved.
 // Use of this source code is governed by a license that can
 // be found in the LICENSE file.
+/*
+ * Parts of this file were auto generated. Edit only those parts of
+ * the code inside of 'EXISTING_CODE' tags.
+ */
 
 package chunksPkg
 
+// EXISTING_CODE
 import (
 	"errors"
 	"fmt"
@@ -21,15 +26,22 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/version"
 )
 
-func (opts *ChunksOptions) validateChunks() error {
-	chain := opts.Globals.Chain
+// EXISTING_CODE
 
+// validateChunks checks the options of the chunks command. Returns an error.
+func (opts *ChunksOptions) validateChunks() error {
 	opts.testLog()
 
 	if opts.BadFlag != nil {
 		return opts.BadFlag
 	}
 
+	chain := opts.Globals.Chain
+	if !config.IsChainConfigured(chain) {
+		return validate.Usage("chain {0} is not properly configured.", chain)
+	}
+
+	// EXISTING_CODE
 	if opts.Globals.IsApiMode() {
 		if len(opts.Tag) > 0 {
 			return validate.Usage("The {0} option is not available{1}.", "--tag", " in api mode")
@@ -98,10 +110,6 @@ func (opts *ChunksOptions) validateChunks() error {
 		if !strings.Contains("manifest|index|blooms|pins|stats", opts.Mode) {
 			return validate.Usage("The {0} option is only available in {1}.", "--count", "these modes: manifest|index|blooms|pins|stats")
 		}
-	}
-
-	if !config.IsChainConfigured(chain) {
-		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
 	err := validate.ValidateEnumRequired("mode", opts.Mode, "[manifest|index|blooms|pins|addresses|appearances|stats]")
@@ -269,10 +277,12 @@ func (opts *ChunksOptions) validateChunks() error {
 		}
 		// It's okay to mismatch versions if we're tagging or downloading a new manifest
 	}
+	// EXISTING_CODE
 
 	return opts.Globals.Validate()
 }
 
+// EXISTING_CODE
 func (opts *ChunksOptions) isDisallowed(test bool, mode string) error {
 	if test {
 		if opts.Pin {
@@ -290,3 +300,5 @@ func (opts *ChunksOptions) isDisallowed(test bool, mode string) error {
 	}
 	return nil
 }
+
+// EXISTING_CODE
