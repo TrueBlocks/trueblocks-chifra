@@ -98,21 +98,10 @@ func downloadTimestamps(chain, database, outputFn, cid string) (error, bool) {
 		logger.Warn(sigintTrap.TrapMessage)
 	}
 
-	go func() {
-		for {
-			if file.FileSize(outputFn) >= header.ContentLength {
-				break
-			}
-			pct := int(float64(file.FileSize(outputFn)) / float64(header.ContentLength) * 100)
-			msg := colors.Yellow + fmt.Sprintf("Downloading timestamps. Please wait... %d%%", pct) + colors.Off
-			if userHitCtrlC {
-				msg = colors.Yellow + fmt.Sprintf("Finishing work. please wait... %d%%                                 ", pct) + colors.Off
-				cancel()
-			}
-			logger.Progress(true, msg)
-			time.Sleep(500 * time.Microsecond)
-		}
-	}()
+	// The progress reporter runs until the copy below returns, however it ends.
+	copyDone := make(chan struct{})
+	defer close(copyDone)
+	go reportProgress(copyDone, outputFn, header.ContentLength, &userHitCtrlC, cancel)
 
 	trapChannel := sigintTrap.Enable(ctx, cancel, cleanOnQuit)
 	defer sigintTrap.Disable(trapChannel)
@@ -125,4 +114,29 @@ func downloadTimestamps(chain, database, outputFn, cid string) (error, bool) {
 
 	_, err = io.Copy(ff, response.Body)
 	return err, userHitCtrlC
+}
+
+// reportProgress shows how much of outputFn has been written until done is
+// closed. It reads the file's size, so it must stop when the copy stops: the
+// caller renames or removes the file afterward.
+func reportProgress(done <-chan struct{}, outputFn string, total int64, userHitCtrlC *bool, cancel context.CancelFunc) {
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-ticker.C:
+			pct := 0
+			if total > 0 {
+				pct = int(float64(file.FileSize(outputFn)) / float64(total) * 100)
+			}
+			msg := colors.Yellow + fmt.Sprintf("Downloading timestamps. Please wait... %d%%", pct) + colors.Off
+			if *userHitCtrlC {
+				msg = colors.Yellow + fmt.Sprintf("Finishing work. please wait... %d%%                                 ", pct) + colors.Off
+				cancel()
+			}
+			logger.Progress(true, msg)
+		}
+	}
 }
