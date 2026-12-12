@@ -97,7 +97,7 @@ func (opts *ScrapeOptions) validateScrape() error {
 		if opts.Touch > 0 || opts.RunCount > 0 || opts.Sleep != 14 || opts.DryRun {
 			return validate.Usage("The {0} option may not be used with {1}.", "--rescrape", "--touch, --run_count, --sleep, or --dry_run")
 		}
-		if _, err := rescrapeChunks(opts.Rescrape, finalizedRanges(chain), meta.Finalized); err != nil {
+		if _, err := rescrapeTargets(opts.Rescrape, finalizedRanges(chain), meta.Finalized); err != nil {
 			return err
 		}
 	}

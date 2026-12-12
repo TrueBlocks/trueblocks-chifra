@@ -13,12 +13,13 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
-func TestRescrapeChunks(t *testing.T) {
+func TestRescrapeTargets(t *testing.T) {
 	chunks := []ranges.FileRange{
 		{First: 0, Last: 0},
 		{First: 1, Last: 590510},
 		{First: 590511, Last: 864345},
-		{First: 864346, Last: 1076302},
+		// a gap: 864346-1000000
+		{First: 1000001, Last: 1076302},
 	}
 	tests := []struct {
 		name    string
@@ -27,8 +28,10 @@ func TestRescrapeChunks(t *testing.T) {
 		wantErr string
 	}{
 		{"one block", []string{"700000"}, []string{"000590511-000864345"}, ""},
-		{"duplicates collapse and sort", []string{"1000000", "600000", "864345", "1076302"}, []string{"000590511-000864345", "000864346-001076302"}, ""},
+		{"duplicates collapse and sort", []string{"1050000", "600000", "864345", "1076302"}, []string{"000590511-000864345", "001000001-001076302"}, ""},
 		{"first and last blocks of a chunk", []string{"1", "590510"}, []string{"000000001-000590510"}, ""},
+		{"a block in no chunk", []string{"900000"}, []string{"block 900000"}, ""},
+		{"gap blocks stay separate and sort with chunks", []string{"950000", "900000", "900000", "700000"}, []string{"000590511-000864345", "block 900000", "block 950000"}, ""},
 		{"past the last finalized block", []string{"1076303"}, nil, "past the last finalized block"},
 		{"genesis", []string{"0"}, nil, "genesis chunk"},
 		{"not a number", []string{"12a"}, nil, "not a block number"},
@@ -36,7 +39,7 @@ func TestRescrapeChunks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := rescrapeChunks(tt.blocks, chunks, 1076302)
+			got, err := rescrapeTargets(tt.blocks, chunks, 1076302)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
@@ -51,17 +54,22 @@ func TestRescrapeChunks(t *testing.T) {
 			}
 			for i := range got {
 				if got[i].String() != tt.want[i] {
-					t.Errorf("chunk %d = %s, want %s", i, got[i], tt.want[i])
+					t.Errorf("target %d = %s, want %s", i, got[i], tt.want[i])
 				}
 			}
 		})
 	}
 }
 
-func TestRescrapeChunksGap(t *testing.T) {
-	chunks := []ranges.FileRange{{First: 1, Last: 100}, {First: 201, Last: 300}}
-	if _, err := rescrapeChunks([]string{"150"}, chunks, 300); err == nil || !strings.Contains(err.Error(), "no finalized chunk") {
-		t.Fatalf("err = %v, want a missing-chunk error", err)
+func TestIsCut(t *testing.T) {
+	if isCut(1999999, 2000000, false) {
+		t.Error("cut below the limit")
+	}
+	if !isCut(2000000, 2000000, false) || !isCut(2000017, 2000000, false) {
+		t.Error("no cut at or past the limit")
+	}
+	if !isCut(10, 2000000, true) {
+		t.Error("no cut at a snap point")
 	}
 }
 

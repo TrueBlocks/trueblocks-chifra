@@ -30,9 +30,10 @@ import (
 // manifest, so that a deep manifest check fails on that chunk until it is re-pinned.
 const rescrapedHash = base.IpfsHash("rescraped")
 
-// HandleRescrape rebuilds, in place, each finalized chunk that contains one of the
-// --rescrape blocks. A chunk is replaced only if the rebuilt chunk ends at the same
-// block as the old one.
+// HandleRescrape rebuilds each finalized chunk that contains one of the --rescrape blocks,
+// replacing it only if the rebuilt chunk ends at the same block as the old one. For a block
+// that no chunk contains, it builds the next chunk after the chunk before that block, as the
+// scraper would, failing if that chunk would run into the chunk after it.
 func (opts *ScrapeOptions) HandleRescrape(rCtx *output.RenderCtx) error {
 	chain := opts.Globals.Chain
 	defer func() {
@@ -44,7 +45,7 @@ func (opts *ScrapeOptions) HandleRescrape(rCtx *output.RenderCtx) error {
 		return err
 	}
 
-	chunks, err := rescrapeChunks(opts.Rescrape, finalizedRanges(chain), meta.Finalized)
+	targets, err := rescrapeTargets(opts.Rescrape, finalizedRanges(chain), meta.Finalized)
 	if err != nil {
 		return err
 	}
@@ -57,20 +58,29 @@ func (opts *ScrapeOptions) HandleRescrape(rCtx *output.RenderCtx) error {
 
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
 		nFailed := 0
-		for _, rng := range chunks {
+		for _, target := range targets {
 			if sigintCtx.Err() != nil {
-				errorChan <- fmt.Errorf("rescrape interrupted before %s", rng)
+				errorChan <- fmt.Errorf("rescrape interrupted before %s", target)
 				return
 			}
-			msg := fmt.Sprintf("%s replaced", rng)
-			if err := opts.rescrapeOne(sigintCtx, meta, rng); err != nil {
-				msg = fmt.Sprintf("%s failed: %s", rng, err)
-				nFailed++
+			var msg string
+			if target.gapBlock == 0 {
+				msg = fmt.Sprintf("%s replaced", target.chunk)
+				if err := opts.rescrapeOne(sigintCtx, meta, target.chunk); err != nil {
+					msg = fmt.Sprintf("%s failed: %s", target.chunk, err)
+					nFailed++
+				}
+			} else {
+				var err error
+				if msg, err = opts.rescrapeGap(sigintCtx, meta, target.gapBlock); err != nil {
+					msg = fmt.Sprintf("block %d failed: %s", target.gapBlock, err)
+					nFailed++
+				}
 			}
 			modelChan <- &types.Message{Msg: msg}
 		}
 		if nFailed > 0 {
-			errorChan <- fmt.Errorf("%d of %d chunks failed to rescrape", nFailed, len(chunks))
+			errorChan <- fmt.Errorf("%d of %d rescrapes failed", nFailed, len(targets))
 		}
 	}
 
@@ -80,50 +90,15 @@ func (opts *ScrapeOptions) HandleRescrape(rCtx *output.RenderCtx) error {
 // rescrapeOne rebuilds one chunk in a temporary folder and, if it ends at the same block
 // as the old chunk, replaces the old chunk and its bloom with it.
 func (opts *ScrapeOptions) rescrapeOne(ctx context.Context, meta *types.MetaData, rng ranges.FileRange) error {
-	chain := opts.Globals.Chain
-	tmpFolder := filepath.Join(config.PathToIndex(chain), "rescrape")
-	if err := os.RemoveAll(tmpFolder); err != nil {
+	bm, cleanup, err := opts.newRescrapeManager(meta)
+	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmpFolder)
-	for _, sub := range []string{"ripe", "unripe", "staging", "finalized", "blooms"} {
-		if err := os.MkdirAll(filepath.Join(tmpFolder, sub), 0755); err != nil {
-			return err
-		}
-	}
+	defer cleanup()
 
-	bm := &BlazeManager{
-		chain:        chain,
-		opts:         opts,
-		meta:         meta,
-		timestamps:   make(map[base.Blknum]tslib.TimestampRecord, opts.BlockCnt),
-		processedMap: make(map[base.Blknum]bool, rng.Last-rng.First+1),
-		nChannels:    int(opts.Settings.ChannelCount),
-		isHeadless:   os.Getenv("TB_SCRAPE_HEADLESS") == "true",
-		indexFolder:  tmpFolder,
-		ripeBlock:    meta.ChainHeight() - base.Blknum(opts.Settings.UnripeDist),
-	}
-
-	// Scrape the chunk's blocks into the temporary ripe folder, --block_cnt at a time.
 	for start := rng.First; start <= rng.Last; start += base.Blknum(opts.BlockCnt) {
-		end := min(start+base.Blknum(opts.BlockCnt)-1, rng.Last)
-		blocks := make([]base.Blknum, 0, end-start+1)
-		for bn := start; bn <= end; bn++ {
-			blocks = append(blocks, bn)
-		}
-		bm.startBlock = start
-		bm.blockCount = end - start + 1
-		_ = bm.HandleBlaze(ctx, blocks)
-		if ctx.Err() != nil {
-			return fmt.Errorf("interrupted")
-		}
-		if len(bm.errors) > 0 {
-			return fmt.Errorf("error at block %d: %v", bm.errors[0].block, bm.errors[0].err)
-		}
-		for _, bn := range blocks {
-			if !bm.processedMap[bn] {
-				return fmt.Errorf("block %d was not processed", bn)
-			}
+		if err := bm.scrapeBlocks(ctx, start, min(start+base.Blknum(opts.BlockCnt)-1, rng.Last)); err != nil {
+			return err
 		}
 	}
 
@@ -131,22 +106,140 @@ func (opts *ScrapeOptions) rescrapeOne(ctx context.Context, meta *types.MetaData
 	if err != nil {
 		return err
 	}
-
-	tmpIndexFn := filepath.Join(tmpFolder, "finalized", rng.String()+".bin")
-	var chunk index.Chunk
-	if _, err := chunk.Write(chain, base.ZeroAddr, tmpIndexFn, appMap, nApps); err != nil {
+	if err := bm.writeChunk(rng, appMap, nApps); err != nil {
 		return err
 	}
+	return opts.markManifest(rng)
+}
 
-	indexFn := filepath.Join(config.PathToIndex(chain), "finalized", rng.String()+".bin")
+// rescrapeGap builds the chunk that starts one block after the chunk before block (which no
+// chunk contains), scraping forward until the scraper's rule cuts it. It fails if the chunk
+// would run into the next chunk. If block is already in a chunk (built earlier in this run),
+// it does nothing.
+func (opts *ScrapeOptions) rescrapeGap(ctx context.Context, meta *types.MetaData, block base.Blknum) (string, error) {
+	chunks := finalizedRanges(opts.Globals.Chain)
+	var prev, next *ranges.FileRange
+	for i := range chunks {
+		if chunks[i].IntersectsB(block) {
+			return fmt.Sprintf("block %d is already in %s", block, chunks[i]), nil
+		}
+		if chunks[i].Last < block {
+			prev = &chunks[i]
+		} else if next == nil {
+			next = &chunks[i]
+		}
+	}
+	if prev == nil || next == nil {
+		return "", fmt.Errorf("block %d is not between two finalized chunks", block)
+	}
+	start, limit := prev.Last+1, next.First-1
+
+	bm, cleanup, err := opts.newRescrapeManager(meta)
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
+
+	appMap := make(map[string][]types.AppRecord)
+	nApps := 0
+	for from := start; from <= limit; from += base.Blknum(opts.BlockCnt) {
+		to := min(from+base.Blknum(opts.BlockCnt)-1, limit)
+		if err := bm.scrapeBlocks(ctx, from, to); err != nil {
+			return "", err
+		}
+		for bn := from; bn <= to; bn++ {
+			thisMap, thisCount, err := bm.readBlock(bn)
+			if err != nil {
+				return "", err
+			}
+			nApps += thisCount
+			for addr, apps := range thisMap {
+				appMap[addr] = append(appMap[addr], apps...)
+			}
+			if isCut(nApps, int(bm.PerChunk()), bm.IsSnap(bn)) {
+				rng := ranges.FileRange{First: start, Last: bn}
+				if err := bm.writeChunk(rng, appMap, nApps); err != nil {
+					return "", err
+				}
+				return fmt.Sprintf("%s built", rng), nil
+			}
+		}
+	}
+	return "", fmt.Errorf("the chunk starting at %d would run past block %d, where %s begins", start, limit, next)
+}
+
+// newRescrapeManager returns a scraper whose ripe files go to a temporary folder in the
+// chain's index, and a function that removes that folder.
+func (opts *ScrapeOptions) newRescrapeManager(meta *types.MetaData) (*BlazeManager, func(), error) {
+	tmpFolder := filepath.Join(config.PathToIndex(opts.Globals.Chain), "rescrape")
+	cleanup := func() { _ = os.RemoveAll(tmpFolder) }
+	cleanup()
+	for _, sub := range []string{"ripe", "unripe", "staging", "finalized", "blooms"} {
+		if err := os.MkdirAll(filepath.Join(tmpFolder, sub), 0755); err != nil {
+			cleanup()
+			return nil, nil, err
+		}
+	}
+	return &BlazeManager{
+		chain:        opts.Globals.Chain,
+		opts:         opts,
+		meta:         meta,
+		timestamps:   make(map[base.Blknum]tslib.TimestampRecord, opts.BlockCnt),
+		processedMap: make(map[base.Blknum]bool, opts.BlockCnt),
+		nChannels:    int(opts.Settings.ChannelCount),
+		isHeadless:   os.Getenv("TB_SCRAPE_HEADLESS") == "true",
+		indexFolder:  tmpFolder,
+		ripeBlock:    meta.ChainHeight() - base.Blknum(opts.Settings.UnripeDist),
+	}, cleanup, nil
+}
+
+// scrapeBlocks scrapes blocks from through to into the temporary ripe folder.
+func (bm *BlazeManager) scrapeBlocks(ctx context.Context, from, to base.Blknum) error {
+	blocks := make([]base.Blknum, 0, to-from+1)
+	for bn := from; bn <= to; bn++ {
+		blocks = append(blocks, bn)
+	}
+	bm.startBlock = from
+	bm.blockCount = to - from + 1
+	_ = bm.HandleBlaze(ctx, blocks)
+	if ctx.Err() != nil {
+		return fmt.Errorf("interrupted")
+	}
+	if len(bm.errors) > 0 {
+		return fmt.Errorf("error at block %d: %v", bm.errors[0].block, bm.errors[0].err)
+	}
+	for _, bn := range blocks {
+		if !bm.processedMap[bn] {
+			return fmt.Errorf("block %d was not processed", bn)
+		}
+	}
+	return nil
+}
+
+// readBlock reads (and removes) one block's ripe file. A missing file is an error unless the
+// block has no addresses or the chain allows missing blocks, as in the scraper.
+func (bm *BlazeManager) readBlock(bn base.Blknum) (map[string][]types.AppRecord, int, error) {
+	ripeFn := filepath.Join(bm.RipeFolder(), fmt.Sprintf("%09d.txt", bn))
+	if !file.FileExists(ripeFn) && !bm.AllowMissing() && !bm.hasNoAddresses(bn) {
+		return nil, 0, fmt.Errorf("ripe file not found for block %d", bn)
+	}
+	thisMap, _, thisCount := bm.AsciiFileToAppearanceMap(ripeFn)
+	return thisMap, thisCount, nil
+}
+
+// writeChunk writes the chunk and its bloom in the temporary folder, then renames each
+// into the chain's index.
+func (bm *BlazeManager) writeChunk(rng ranges.FileRange, appMap map[string][]types.AppRecord, nApps int) error {
+	tmpIndexFn := filepath.Join(bm.indexFolder, "finalized", rng.String()+".bin")
+	var chunk index.Chunk
+	if _, err := chunk.Write(bm.chain, base.ZeroAddr, tmpIndexFn, appMap, nApps); err != nil {
+		return err
+	}
+	indexFn := filepath.Join(config.PathToIndex(bm.chain), "finalized", rng.String()+".bin")
 	if err := os.Rename(tmpIndexFn, indexFn); err != nil {
 		return err
 	}
-	if err := os.Rename(index.ToBloomPath(tmpIndexFn), index.ToBloomPath(indexFn)); err != nil {
-		return err
-	}
-
-	return opts.markManifest(rng)
+	return os.Rename(index.ToBloomPath(tmpIndexFn), index.ToBloomPath(indexFn))
 }
 
 // cutChunk reads the ripe files for the chunk's blocks in order, applying the same
@@ -156,11 +249,10 @@ func (bm *BlazeManager) cutChunk(rng ranges.FileRange) (map[string][]types.AppRe
 	appMap := make(map[string][]types.AppRecord)
 	nApps := 0
 	for bn := rng.First; bn <= rng.Last; bn++ {
-		ripeFn := filepath.Join(bm.RipeFolder(), fmt.Sprintf("%09d.txt", bn))
-		if !file.FileExists(ripeFn) && !bm.AllowMissing() && !bm.hasNoAddresses(bn) {
-			return nil, 0, fmt.Errorf("ripe file not found for block %d", bn)
+		thisMap, thisCount, err := bm.readBlock(bn)
+		if err != nil {
+			return nil, 0, err
 		}
-		thisMap, _, thisCount := bm.AsciiFileToAppearanceMap(ripeFn)
 		nApps += thisCount
 		for addr, apps := range thisMap {
 			appMap[addr] = append(appMap[addr], apps...)
@@ -178,13 +270,19 @@ func (bm *BlazeManager) cutChunk(rng ranges.FileRange) (map[string][]types.AppRe
 // perChunk appearances). It reports whether the chunk ends at bn, and fails if it would end
 // anywhere but last, the old chunk's last block.
 func chunkEnds(bn, last base.Blknum, nApps, perChunk int, isSnap bool) (bool, error) {
-	if !isSnap && nApps < perChunk {
+	if !isCut(nApps, perChunk, isSnap) {
 		return false, nil
 	}
 	if bn != last {
 		return false, fmt.Errorf("the rebuilt chunk would end at block %d, not %d", bn, last)
 	}
 	return true, nil
+}
+
+// isCut is the scraper's consolidation rule: a chunk ends at a snap point or once it holds
+// at least perChunk appearances.
+func isCut(nApps, perChunk int, isSnap bool) bool {
+	return isSnap || nApps >= perChunk
 }
 
 // markManifest sets the index and bloom hashes of the rescraped chunk to a sentinel in the
@@ -229,12 +327,34 @@ func finalizedRanges(chain string) []ranges.FileRange {
 	return ret
 }
 
-// rescrapeChunks maps each block to the finalized chunk containing it and returns the
-// de-duplicated chunks in order. Every block must be a number inside a finalized chunk
-// past the genesis chunk; otherwise it returns an error.
-func rescrapeChunks(blocks []string, chunks []ranges.FileRange, finalized base.Blknum) ([]ranges.FileRange, error) {
+// rescrapeTarget is an existing finalized chunk to rebuild in place, or (when gapBlock is
+// set) a block that no chunk contains.
+type rescrapeTarget struct {
+	chunk    ranges.FileRange
+	gapBlock base.Blknum
+}
+
+func (t rescrapeTarget) String() string {
+	if t.gapBlock != 0 {
+		return fmt.Sprintf("block %d", t.gapBlock)
+	}
+	return t.chunk.String()
+}
+
+func (t rescrapeTarget) first() base.Blknum {
+	if t.gapBlock != 0 {
+		return t.gapBlock
+	}
+	return t.chunk.First
+}
+
+// rescrapeTargets maps each block to the finalized chunk containing it, or, for a block no
+// chunk contains, to that block. It returns the de-duplicated targets in block order. Every
+// block must be a number past the genesis chunk and no later than the last finalized block;
+// otherwise it returns an error.
+func rescrapeTargets(blocks []string, chunks []ranges.FileRange, finalized base.Blknum) ([]rescrapeTarget, error) {
 	seen := make(map[string]bool)
-	ret := make([]ranges.FileRange, 0, len(blocks))
+	ret := make([]rescrapeTarget, 0, len(blocks))
 	for _, s := range blocks {
 		s = strings.TrimSpace(s)
 		bn, err := strconv.ParseUint(s, 10, 64)
@@ -248,21 +368,18 @@ func rescrapeChunks(blocks []string, chunks []ranges.FileRange, finalized base.B
 		if block > finalized {
 			return nil, fmt.Errorf("--rescrape: block %d is past the last finalized block (%d)", block, finalized)
 		}
-		var hit *ranges.FileRange
+		target := rescrapeTarget{gapBlock: block}
 		for i := range chunks {
 			if chunks[i].IntersectsB(block) {
-				hit = &chunks[i]
+				target = rescrapeTarget{chunk: chunks[i]}
 				break
 			}
 		}
-		if hit == nil {
-			return nil, fmt.Errorf("--rescrape: no finalized chunk contains block %d", block)
-		}
-		if !seen[hit.String()] {
-			seen[hit.String()] = true
-			ret = append(ret, *hit)
+		if !seen[target.String()] {
+			seen[target.String()] = true
+			ret = append(ret, target)
 		}
 	}
-	sort.Slice(ret, func(i, j int) bool { return ret[i].First < ret[j].First })
+	sort.Slice(ret, func(i, j int) bool { return ret[i].first() < ret[j].first() })
 	return ret, nil
 }
