@@ -207,7 +207,9 @@ func uniqFromTracesDetails(chain string, procFunc UniqProcFunc, flow string, tra
 		txid := trace.TransactionIndex
 
 		streamAppearance(procFunc, flow, traceReason(traceid, &trace, "from"), trace.Action.From, bn, txid, traceid, ts, addrMap)
-		streamAppearance(procFunc, flow, traceReason(traceid, &trace, "to"), trace.Action.To, bn, txid, traceid, ts, addrMap)
+		if !skipTo(&trace) {
+			streamAppearance(procFunc, flow, traceReason(traceid, &trace, "to"), trace.Action.To, bn, txid, traceid, ts, addrMap)
+		}
 
 		switch trace.TraceType {
 		case "call":

@@ -71,7 +71,9 @@ func UniqFromTraces(chain string, traces []types.Trace, addrMap AddressBooleanMa
 		txid := trace.TransactionIndex
 
 		addAddressToMaps(trace.Action.From, bn, txid, addrMap)
-		addAddressToMaps(trace.Action.To, bn, txid, addrMap)
+		if !skipTo(&trace) {
+			addAddressToMaps(trace.Action.To, bn, txid, addrMap)
+		}
 
 		switch trace.TraceType {
 		case "call":
