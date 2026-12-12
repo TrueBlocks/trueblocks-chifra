@@ -201,6 +201,9 @@ func (bm *BlazeManager) scrapeBlocks(ctx context.Context, from, to base.Blknum) 
 	}
 	bm.startBlock = from
 	bm.blockCount = to - from + 1
+	// Restart the per-batch counts, as the scraper does with a new manager each round, so its
+	// progress reads "X of Y" within this batch.
+	bm.nRipe, bm.nUnripe, bm.nTimestamps = 0, 0, 0
 	_ = bm.HandleBlaze(ctx, blocks)
 	if ctx.Err() != nil {
 		return fmt.Errorf("interrupted")
