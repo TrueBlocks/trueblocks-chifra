@@ -67,13 +67,14 @@ func UniqFromTraces(chain string, traces []types.Trace, addrMap AddressBooleanMa
 	conn := rpc.TempConnection(chain)
 
 	for _, trace := range traces {
+		if skipTrace(&trace) {
+			continue
+		}
 		bn := base.Blknum(trace.BlockNumber)
 		txid := trace.TransactionIndex
 
 		addAddressToMaps(trace.Action.From, bn, txid, addrMap)
-		if !skipTo(&trace) {
-			addAddressToMaps(trace.Action.To, bn, txid, addrMap)
-		}
+		addAddressToMaps(trace.Action.To, bn, txid, addrMap)
 
 		switch trace.TraceType {
 		case "call":

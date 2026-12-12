@@ -8,7 +8,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
-func TestSkipTo(t *testing.T) {
+func TestSkipTrace(t *testing.T) {
 	tests := []struct {
 		name      string
 		traceType string
@@ -26,25 +26,31 @@ func TestSkipTo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("TB_INDEX_FAILED_TRANSFERS", tt.env)
 			trace := types.Trace{TraceType: tt.traceType, Error: tt.errMsg}
-			if got := skipTo(&trace); got != tt.want {
-				t.Errorf("skipTo() = %v, want %v", got, tt.want)
+			if got := skipTrace(&trace); got != tt.want {
+				t.Errorf("skipTrace() = %v, want %v", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestUniqFromTracesSkipsFailedTransferTarget(t *testing.T) {
-	from := base.HexToAddress("0xdcf59ee4803931a376a0fb6244036e49ebc7dd61")
-	to := base.HexToAddress("0x96ee4cc8feb236d6fbdbf8821f4d2873564b9d8f")
+// Block 978,856 tx 0: the failed call's input names 0x4e49a9d8..., which the published index lacks.
+func TestUniqFromTracesSkipsFailedTransfer(t *testing.T) {
+	from := base.HexToAddress("0xaf235cb48696a164780b39ae569f6993556bfebd")
+	to := base.HexToAddress("0xa46fcc88d1e03f79e264ec48bcf05094401a6962")
+	inInput := base.HexToAddress("0x4e49a9d8d470a8dd4ebd2136f69d98f116d3e71c")
 	trace := types.Trace{
-		BlockNumber:      3097571,
-		TransactionIndex: 2,
+		BlockNumber:      978856,
+		TransactionIndex: 0,
 		TraceType:        "call",
 		Error:            insufficientBalance,
-		Action:           &types.TraceAction{From: from, To: to},
+		Action: &types.TraceAction{
+			From:  from,
+			To:    to,
+			Input: "0x79c650680000000000000000000000004e49a9d8d470a8dd4ebd2136f69d98f116d3e71c00000000000000000000000000000000000000000000000000000000000003e7",
+		},
 	}
 	key := func(a base.Address) string {
-		return fmt.Sprintf(AppearanceFmt, a.Hex(), base.Blknum(3097571), base.Txnum(2))
+		return fmt.Sprintf(AppearanceFmt, a.Hex(), base.Blknum(978856), base.Txnum(0))
 	}
 
 	for _, env := range []string{"", "true"} {
@@ -53,11 +59,11 @@ func TestUniqFromTracesSkipsFailedTransferTarget(t *testing.T) {
 		if err := UniqFromTraces("mainnet", []types.Trace{trace}, addrMap); err != nil {
 			t.Fatal(err)
 		}
-		if !addrMap[key(from)] {
-			t.Errorf("env %q: caller missing", env)
-		}
-		if got, want := addrMap[key(to)], env == "true"; got != want {
-			t.Errorf("env %q: target present = %v, want %v", env, got, want)
+		want := env == "true"
+		for name, a := range map[string]base.Address{"from": from, "to": to, "input": inInput} {
+			if got := addrMap[key(a)]; got != want {
+				t.Errorf("env %q: %s present = %v, want %v", env, name, got, want)
+			}
 		}
 	}
 }

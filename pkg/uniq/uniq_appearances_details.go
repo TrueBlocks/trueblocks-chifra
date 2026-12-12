@@ -202,14 +202,15 @@ func traceReason(traceId base.Tracenum, trace *types.Trace, r string) string {
 func uniqFromTracesDetails(chain string, procFunc UniqProcFunc, flow string, traces []types.Trace, ts base.Timestamp, addrMap AddressBooleanMap, conn *rpc.Connection) (err error) {
 	_ = chain // linter
 	for _, trace := range traces {
+		if skipTrace(&trace) {
+			continue
+		}
 		traceid := trace.TraceIndex
 		bn := base.Blknum(trace.BlockNumber)
 		txid := trace.TransactionIndex
 
 		streamAppearance(procFunc, flow, traceReason(traceid, &trace, "from"), trace.Action.From, bn, txid, traceid, ts, addrMap)
-		if !skipTo(&trace) {
-			streamAppearance(procFunc, flow, traceReason(traceid, &trace, "to"), trace.Action.To, bn, txid, traceid, ts, addrMap)
-		}
+		streamAppearance(procFunc, flow, traceReason(traceid, &trace, "to"), trace.Action.To, bn, txid, traceid, ts, addrMap)
 
 		switch trace.TraceType {
 		case "call":
