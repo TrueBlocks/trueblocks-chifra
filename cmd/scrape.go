@@ -61,6 +61,7 @@ func init() {
 	scrapeCmd.Flags().Uint64VarP(&scrapePkg.GetOptions().BlockCnt, "block_cnt", "n", 2000, `maximum number of blocks to process per pass`)
 	scrapeCmd.Flags().Float64VarP(&scrapePkg.GetOptions().Sleep, "sleep", "s", 14, `seconds to sleep between scraper passes`)
 	scrapeCmd.Flags().StringVarP(&scrapePkg.GetOptions().Publisher, "publisher", "P", "", `for some query options, the publisher of the index (hidden)`)
+	scrapeCmd.Flags().StringSliceVarP(&scrapePkg.GetOptions().Rescrape, "rescrape", "", nil, `rebuild in place the finalized chunks containing these blocks (a comma separated list) (hidden)`)
 	scrapeCmd.Flags().Uint64VarP((*uint64)(&scrapePkg.GetOptions().Touch), "touch", "l", 0, `first block to visit when scraping (snapped back to most recent snap_to_grid mark)`)
 	scrapeCmd.Flags().Uint64VarP(&scrapePkg.GetOptions().RunCount, "run_count", "u", 0, `run the scraper this many times, then quit`)
 	scrapeCmd.Flags().BoolVarP(&scrapePkg.GetOptions().DryRun, "dry_run", "d", false, `show the configuration that would be applied if run,no changes are made`)
@@ -72,6 +73,7 @@ func init() {
 	scrapeCmd.Flags().BoolVarP(&scrapePkg.GetOptions().Settings.AllowMissing, "allow_missing", "", false, `do not report errors for blockchains that contain blocks with zero addresses (hidden)`)
 	if !base.IsTestMode() {
 		_ = scrapeCmd.Flags().MarkHidden("publisher")
+		_ = scrapeCmd.Flags().MarkHidden("rescrape")
 		_ = scrapeCmd.Flags().MarkHidden("apps_per_chunk")
 		_ = scrapeCmd.Flags().MarkHidden("snap_to_grid")
 		_ = scrapeCmd.Flags().MarkHidden("first_snap")

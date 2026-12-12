@@ -27,6 +27,9 @@ type BlazeManager struct {
 	nChannels    int
 	errors       []scrapeError
 	isHeadless   bool
+	// indexFolder, when set, replaces the chain's index folder for the ripe, unripe and staging
+	// folders (used by --rescrape to build a chunk outside the live index).
+	indexFolder string
 }
 
 type scrapeError struct {
@@ -90,17 +93,25 @@ func (bm *BlazeManager) IsSnap(block base.Blknum) bool {
 	return block >= bm.FirstSnap() && (block%bm.SnapTo()) == 0
 }
 
+// indexPath returns the folder holding the ripe, unripe and staging folders.
+func (bm *BlazeManager) indexPath() string {
+	if bm.indexFolder != "" {
+		return bm.indexFolder
+	}
+	return config.PathToIndex(bm.chain)
+}
+
 // StageFolder returns the folder where the stage file is stored.
 func (bm *BlazeManager) StageFolder() string {
-	return filepath.Join(config.PathToIndex(bm.chain), "staging")
+	return filepath.Join(bm.indexPath(), "staging")
 }
 
-// RipeFolder returns the folder where the stage file is stored.
+// RipeFolder returns the folder where the ripe files are stored.
 func (bm *BlazeManager) RipeFolder() string {
-	return filepath.Join(config.PathToIndex(bm.chain), "ripe")
+	return filepath.Join(bm.indexPath(), "ripe")
 }
 
-// UnripeFolder returns the folder where the stage file is stored.
+// UnripeFolder returns the folder where the unripe files are stored.
 func (bm *BlazeManager) UnripeFolder() string {
-	return filepath.Join(config.PathToIndex(bm.chain), "unripe")
+	return filepath.Join(bm.indexPath(), "unripe")
 }

@@ -56,7 +56,9 @@ func (opts *ScrapeOptions) ScrapeInternal(rCtx *output.RenderCtx) error {
 	msg := "chifra scrape"
 	// EXISTING_CODE
 	// EXISTING_CODE
-	if opts.Touch > 0 {
+	if len(opts.Rescrape) > 0 {
+		err = opts.HandleRescrape(rCtx)
+	} else if opts.Touch > 0 {
 		err = opts.HandleTouch(rCtx)
 	} else {
 		err = opts.HandleShow(rCtx)

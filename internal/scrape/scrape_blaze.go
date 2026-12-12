@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/notify"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tslib"
@@ -163,8 +162,8 @@ var writeMutex sync.Mutex
 
 // WriteAppearances writes the appearance for a chunk to a file
 func (bm *BlazeManager) WriteAppearances(bn base.Blknum, addrMap uniq.AddressBooleanMap) (err error) {
-	ripePath := filepath.Join(config.PathToIndex(bm.chain), "ripe")
-	unripePath := filepath.Join(config.PathToIndex(bm.chain), "unripe")
+	ripePath := bm.RipeFolder()
+	unripePath := bm.UnripeFolder()
 	appendScrapeError := func(err error) {
 		bm.errors = append(bm.errors, scrapeError{block: bn, err: err})
 	}

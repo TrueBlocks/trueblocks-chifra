@@ -93,6 +93,15 @@ func (opts *ScrapeOptions) validateScrape() error {
 		return validate.Usage("The index is already finalized ({0}) past the touch block ({1}).", fmt.Sprintf("%d", meta.Finalized), fmt.Sprintf("%d", opts.Touch))
 	}
 
+	if len(opts.Rescrape) > 0 {
+		if opts.Touch > 0 || opts.RunCount > 0 || opts.Sleep != 14 || opts.DryRun {
+			return validate.Usage("The {0} option may not be used with {1}.", "--rescrape", "--touch, --run_count, --sleep, or --dry_run")
+		}
+		if _, err := rescrapeChunks(opts.Rescrape, finalizedRanges(chain), meta.Finalized); err != nil {
+			return err
+		}
+	}
+
 	if len(opts.Publisher) > 0 {
 		err := validate.ValidateExactlyOneAddr([]string{opts.Publisher})
 		if err != nil {

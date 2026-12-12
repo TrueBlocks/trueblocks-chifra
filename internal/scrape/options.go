@@ -39,6 +39,7 @@ type ScrapeOptions struct {
 	BlockCnt  uint64                     `json:"blockCnt,omitempty"`  // Maximum number of blocks to process per pass
 	Sleep     float64                    `json:"sleep,omitempty"`     // Seconds to sleep between scraper passes
 	Publisher string                     `json:"publisher,omitempty"` // For some query options, the publisher of the index
+	Rescrape  []string                   `json:"rescrape,omitempty"`  // Rebuild in place the finalized chunks containing these blocks (a comma separated list)
 	Touch     base.Blknum                `json:"touch,omitempty"`     // First block to visit when scraping (snapped back to most recent snap_to_grid mark)
 	RunCount  uint64                     `json:"runCount,omitempty"`  // Run the scraper this many times, then quit
 	DryRun    bool                       `json:"dryRun,omitempty"`    // Show the configuration that would be applied if run,no changes are made
@@ -64,6 +65,7 @@ func (opts *ScrapeOptions) testLog() {
 	logger.TestLog(opts.BlockCnt != 2000, "BlockCnt: ", opts.BlockCnt)
 	logger.TestLog(opts.Sleep != float64(14), "Sleep: ", opts.Sleep)
 	logger.TestLog(len(opts.Publisher) > 0, "Publisher: ", opts.Publisher)
+	logger.TestLog(len(opts.Rescrape) > 0, "Rescrape: ", opts.Rescrape)
 	logger.TestLog(opts.Touch != 0, "Touch: ", opts.Touch)
 	logger.TestLog(opts.RunCount != 0, "RunCount: ", opts.RunCount)
 	logger.TestLog(opts.DryRun, "DryRun: ", opts.DryRun)
@@ -107,6 +109,11 @@ func ScrapeFinishParseInternal(w io.Writer, values url.Values) *ScrapeOptions {
 			opts.Sleep = base.MustParseFloat64(value[0])
 		case "publisher":
 			opts.Publisher = value[0]
+		case "rescrape":
+			for _, val := range value {
+				s := strings.Split(val, " ") // may contain space separated items
+				opts.Rescrape = append(opts.Rescrape, s...)
+			}
 		case "touch":
 			opts.Touch = base.MustParseBlknum(value[0])
 		case "runCount":
