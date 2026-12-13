@@ -246,7 +246,7 @@ func (bm *BlazeManager) syncedReporting(bn base.Blknum, force bool) {
 	// instead of the chain's head.
 	target, where := bm.ripeBlock, bm.chain+" head"
 	if stop, err := strconv.ParseUint(os.Getenv("TB_SCRAPE_STOP_AT"), 10, 64); err == nil && stop > 0 {
-		target, where = base.Blknum(stop), "the stop block"
+		target, where = base.Blknum(stop), "the "+bm.chain+" stop block"
 	}
 	dist := base.Blknum(0)
 	if target > bn {
