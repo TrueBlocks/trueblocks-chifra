@@ -78,6 +78,7 @@ func init() {
 	chunksCmd.Flags().Uint64VarP((*uint64)(&chunksPkg.GetOptions().LastBlock), "last_block", "L", 0, `last block to process (inclusive)`)
 	chunksCmd.Flags().Uint64VarP(&chunksPkg.GetOptions().MaxAddrs, "max_addrs", "m", 0, `the max number of addresses to process in a given chunk`)
 	chunksCmd.Flags().BoolVarP(&chunksPkg.GetOptions().Deep, "deep", "D", false, `if true, dig more deeply during checking (manifest only)`)
+	chunksCmd.Flags().Float64VarP(&chunksPkg.GetOptions().Sample, "sample", "", 0.0, `for --deep only, check a random percentage of the chunks (for example, 5 for five percent)`)
 	chunksCmd.Flags().BoolVarP(&chunksPkg.GetOptions().Rewrite, "rewrite", "e", false, `for the --pin --deep mode only, writes the manifest back to the index folder (see notes)`)
 	chunksCmd.Flags().BoolVarP(&chunksPkg.GetOptions().List, "list", "l", false, `for the pins mode only, list the remote pins (hidden)`)
 	chunksCmd.Flags().BoolVarP(&chunksPkg.GetOptions().Unpin, "unpin", "u", false, `for the pins mode only, if true reads local ./unpins file for valid CIDs and remotely unpins each (skips non-CIDs) (hidden)`)

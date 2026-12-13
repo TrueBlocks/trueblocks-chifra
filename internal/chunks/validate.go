@@ -41,6 +41,10 @@ func (opts *ChunksOptions) validateChunks() error {
 		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
+	if err := opts.checkRelations(); err != nil {
+		return err
+	}
+
 	// EXISTING_CODE
 	if opts.Globals.IsApiMode() {
 		if len(opts.Tag) > 0 {
@@ -67,11 +71,6 @@ func (opts *ChunksOptions) validateChunks() error {
 		if !destructiveMode {
 			return validate.Usage("The {0} option is only available with destructive operations: --tag, --truncate, --pin, or --unpin in pins mode.", "--dry_run")
 		}
-	}
-
-	// Validate that --metadata is only used with --pin
-	if opts.Metadata && !opts.Pin {
-		return validate.Usage("The {0} option requires {1}.", "--metadata", "--pin")
 	}
 
 	if opts.Mode == "pins" {
@@ -145,7 +144,6 @@ func (opts *ChunksOptions) validateChunks() error {
 	isCheck := opts.Check
 	isPublish := opts.Publish
 	isRemote := opts.Remote
-	isRewrite := opts.Rewrite
 	isDeep := opts.Deep
 
 	if !isIndexOrManifest && (isPin || isPublish || isRemote || isDeep || isCheck) {
@@ -178,12 +176,15 @@ func (opts *ChunksOptions) validateChunks() error {
 				return validate.Usage("The {0} option requires {1}.", "--pin", "a localPinUrl")
 			}
 		}
-	} else if isRewrite {
-		return validate.Usage("The {0} option requires {1}.", "--rewrite", "--pin")
 	}
 
 	if opts.Publish {
 		return validate.Usage("The {0} option is currently unavailable.", "--publish")
+	}
+
+	// The rules already require --deep with --sample; here we check the value.
+	if opts.Sample != 0 && (opts.Sample < 0 || opts.Sample > 100) {
+		return validate.Usage("The {0} option must be a percentage greater than 0 and at most 100.", "--sample")
 	}
 
 	if opts.Mode != "index" {
@@ -202,12 +203,6 @@ func (opts *ChunksOptions) validateChunks() error {
 			err := validate.ValidateAtLeastOneAddr(opts.Belongs)
 			if err != nil {
 				return err
-			}
-			if opts.Globals.Verbose {
-				return validate.Usage("Choose either {0} or {1}, not both.", "--verbose", "--belongs")
-			}
-			if len(opts.Blocks) == 0 {
-				return validate.Usage("You must specify at least one {0} with the {1} option", "block identifier", "--belongs")
 			}
 			if opts.Globals.Format != "json" {
 				return validate.Usage("The {0} option only works with {1}", "--belongs", "--fmt json")
@@ -302,3 +297,37 @@ func (opts *ChunksOptions) isDisallowed(test bool, mode string) error {
 }
 
 // EXISTING_CODE
+
+// checkRelations checks which options may be used together (generated from the relations
+// column of the option definitions).
+func (opts *ChunksOptions) checkRelations() error {
+	given := map[string]bool{
+		"belongs":  len(opts.Belongs) > 0,
+		"blocks":   len(opts.Blocks) > 0,
+		"deep":     opts.Deep,
+		"metadata": opts.Metadata,
+		"pin":      opts.Pin,
+		"rewrite":  opts.Rewrite,
+		"sample":   opts.Sample != 0,
+		"verbose":  opts.Globals.Verbose,
+	}
+	display := map[string]string{
+		"belongs":  "--belongs",
+		"blocks":   "blocks",
+		"deep":     "--deep",
+		"metadata": "--metadata",
+		"pin":      "--pin",
+		"rewrite":  "--rewrite",
+		"sample":   "--sample",
+		"verbose":  "--verbose",
+	}
+	cruds := []string{}
+	relations := []validate.Relation{
+		{Rule: "requires", Option: "belongs", Group: "", Others: []string{"blocks"}},
+		{Rule: "excludes", Option: "belongs", Group: "", Others: []string{"verbose"}},
+		{Rule: "requires", Option: "sample", Group: "", Others: []string{"deep"}},
+		{Rule: "requires", Option: "rewrite", Group: "", Others: []string{"pin"}},
+		{Rule: "requires", Option: "metadata", Group: "", Others: []string{"pin"}},
+	}
+	return validate.CheckRelations(given, display, cruds, relations)
+}

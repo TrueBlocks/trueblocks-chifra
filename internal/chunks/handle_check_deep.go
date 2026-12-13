@@ -9,7 +9,11 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math"
+	"math/rand/v2"
+	"sort"
 	"sync"
+	"time"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/colors"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
@@ -42,6 +46,9 @@ func (opts *ChunksOptions) CheckDeep(cacheMan *manifest.Manifest, report *types.
 	appMap := make(map[string]*reporter)
 	for _, chunk := range cacheMan.ChunkMap {
 		appMap[chunk.Range] = &reporter{chunk, report, &mutex}
+	}
+	if opts.Sample > 0 {
+		appMap = sampleChunks(appMap, opts.Sample, testMode)
 	}
 
 	showProgress := opts.Globals.ShowProgress()
@@ -138,6 +145,36 @@ func (opts *ChunksOptions) CheckDeep(cacheMan *manifest.Manifest, report *types.
 	bar.Finish(true /* newLine */)
 
 	return nil
+}
+
+// sampleChunks keeps a random pct percent of the chunks (at least one) and names each one kept,
+// so a failure can be checked again. In test mode the pick is the same on every run.
+func sampleChunks(appMap map[string]*reporter, pct float64, testMode bool) map[string]*reporter {
+	keys := make([]string, 0, len(appMap))
+	for k := range appMap {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	n := int(math.Ceil(float64(len(keys)) * pct / 100))
+	n = max(1, min(n, len(keys)))
+
+	seed := uint64(time.Now().UnixNano())
+	if testMode {
+		seed = 1
+	}
+	r := rand.New(rand.NewPCG(seed, seed))
+	r.Shuffle(len(keys), func(i, j int) { keys[i], keys[j] = keys[j], keys[i] })
+	keys = keys[:n]
+	sort.Strings(keys)
+
+	logger.Info(fmt.Sprintf("Sampling %d of %d chunks (%g%%):", n, len(appMap), pct))
+	ret := make(map[string]*reporter, n)
+	for _, k := range keys {
+		logger.Info("  sampled", k)
+		ret[k] = appMap[k]
+	}
+	return ret
 }
 
 func checkHashes(chunk *types.ChunkRecord, which string, sh *shell.Shell, report *reporter) error {

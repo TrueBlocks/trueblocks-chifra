@@ -43,7 +43,9 @@ func (opts *ChunksOptions) CheckSizes(fileNames []string, blockNums []base.Blknu
 		indexFn := index.ToIndexPath(fileName)
 		rng := ranges.RangeFromFilename(indexFn)
 		if !rng.LaterThan(maxInManifest) {
-			okay := true // the test passes only if both pass unless there's only one
+			// The index and the bloom are checked separately, each with its own message, so a bad
+			// index does not hide a bad bloom. The chunk passes only if both pass (or the one present).
+			okay := true
 			if file.FileExists(indexFn) {
 				indexSize := file.FileSize(indexFn)
 				if indexSize != idxSizeInMan[rng] {
@@ -52,14 +54,12 @@ func (opts *ChunksOptions) CheckSizes(fileNames []string, blockNums []base.Blknu
 				}
 			}
 
-			if okay {
-				bloomFn := index.ToBloomPath(fileName)
-				if file.FileExists(bloomFn) {
-					bloomSize := file.FileSize(bloomFn)
-					if bloomSize != bloomSizeInMan[rng] {
-						report.MsgStrings = append(report.MsgStrings, fmt.Sprintf("Size of bloom %s (%d) not as expected in manifest (%d)", rng, bloomSize, bloomSizeInMan[rng]))
-						okay = false
-					}
+			bloomFn := index.ToBloomPath(fileName)
+			if file.FileExists(bloomFn) {
+				bloomSize := file.FileSize(bloomFn)
+				if bloomSize != bloomSizeInMan[rng] {
+					report.MsgStrings = append(report.MsgStrings, fmt.Sprintf("Size of bloom %s (%d) not as expected in manifest (%d)", rng, bloomSize, bloomSizeInMan[rng]))
+					okay = false
 				}
 			}
 			if okay {

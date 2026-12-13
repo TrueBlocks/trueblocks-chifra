@@ -52,6 +52,7 @@ type ChunksOptions struct {
 	LastBlock  base.Blknum              `json:"lastBlock,omitempty"`  // Last block to process (inclusive)
 	MaxAddrs   uint64                   `json:"maxAddrs,omitempty"`   // The max number of addresses to process in a given chunk
 	Deep       bool                     `json:"deep,omitempty"`       // If true, dig more deeply during checking (manifest only)
+	Sample     float64                  `json:"sample,omitempty"`     // For --deep only, check a random percentage of the chunks (for example, 5 for five percent)
 	Rewrite    bool                     `json:"rewrite,omitempty"`    // For the --pin --deep mode only, writes the manifest back to the index folder (see notes)
 	List       bool                     `json:"list,omitempty"`       // For the pins mode only, list the remote pins
 	Unpin      bool                     `json:"unpin,omitempty"`      // For the pins mode only, if true reads local ./unpins file for valid CIDs and remotely unpins each (skips non-CIDs)
@@ -90,6 +91,7 @@ func (opts *ChunksOptions) testLog() {
 	logger.TestLog(opts.LastBlock != base.NOPOSN && opts.LastBlock != 0, "LastBlock: ", opts.LastBlock)
 	logger.TestLog(opts.MaxAddrs != base.NOPOS, "MaxAddrs: ", opts.MaxAddrs)
 	logger.TestLog(opts.Deep, "Deep: ", opts.Deep)
+	logger.TestLog(opts.Sample != float64(0.0), "Sample: ", opts.Sample)
 	logger.TestLog(opts.Rewrite, "Rewrite: ", opts.Rewrite)
 	logger.TestLog(opts.List, "List: ", opts.List)
 	logger.TestLog(opts.Unpin, "Unpin: ", opts.Unpin)
@@ -160,6 +162,8 @@ func ChunksFinishParseInternal(w io.Writer, values url.Values) *ChunksOptions {
 			opts.MaxAddrs = base.MustParseUint64(value[0])
 		case "deep":
 			opts.Deep = true
+		case "sample":
+			opts.Sample = base.MustParseFloat64(value[0])
 		case "rewrite":
 			opts.Rewrite = true
 		case "list":
