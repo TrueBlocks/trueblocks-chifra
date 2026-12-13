@@ -65,14 +65,6 @@ func (opts *ChunksOptions) validateChunks() error {
 		}
 	}
 
-	// Validate that --dry_run is only used with destructive commands
-	if opts.DryRun {
-		destructiveMode := len(opts.Tag) > 0 || opts.Truncate != base.NOPOSN || opts.Pin || (opts.Mode == "pins" && opts.Unpin)
-		if !destructiveMode {
-			return validate.Usage("The {0} option is only available with destructive operations: --tag, --truncate, --pin, or --unpin in pins mode.", "--dry_run")
-		}
-	}
-
 	if opts.Mode == "pins" {
 		if !opts.List && !opts.Unpin && !opts.Count {
 			return validate.Usage("{0} mode requires {1}.", "pins", "either --list, --count, or --unpin")
@@ -150,10 +142,10 @@ func (opts *ChunksOptions) validateChunks() error {
 		return validate.Usage("The {0} options is only available in {1} or {2} mode.", "--pin, --publish, --remote, --check, and --deep", "manifest", "index")
 	}
 
-	if opts.Mode == "manifest" && opts.Remote {
-		// this is okay
-	} else if !isCheck && !isPin && (isRemote || isDeep) {
-		return validate.Usage("The {0} options require {1}.", "--remote and --deep", "--pin or --check")
+	// The rules already require --pin or --check with --deep. --remote needs one of them too,
+	// except in manifest mode, where it shows the published manifest.
+	if opts.Mode != "manifest" && isRemote && !isCheck && !isPin {
+		return validate.Usage("The {0} option requires {1}.", "--remote", "--pin or --check")
 	}
 
 	if isPin {
@@ -304,29 +296,43 @@ func (opts *ChunksOptions) checkRelations() error {
 	given := map[string]bool{
 		"belongs":  len(opts.Belongs) > 0,
 		"blocks":   len(opts.Blocks) > 0,
+		"check":    opts.Check,
 		"deep":     opts.Deep,
+		"dry_run":  opts.DryRun,
 		"metadata": opts.Metadata,
 		"pin":      opts.Pin,
+		"remote":   opts.Remote,
 		"rewrite":  opts.Rewrite,
 		"sample":   opts.Sample != 0,
+		"tag":      opts.Tag != "",
+		"truncate": opts.Truncate != base.NOPOSN,
+		"unpin":    opts.Unpin,
 		"verbose":  opts.Globals.Verbose,
 	}
 	display := map[string]string{
 		"belongs":  "--belongs",
 		"blocks":   "blocks",
+		"check":    "--check",
 		"deep":     "--deep",
+		"dry_run":  "--dry_run",
 		"metadata": "--metadata",
 		"pin":      "--pin",
+		"remote":   "--remote",
 		"rewrite":  "--rewrite",
 		"sample":   "--sample",
+		"tag":      "--tag",
+		"truncate": "--truncate",
+		"unpin":    "--unpin",
 		"verbose":  "--verbose",
 	}
 	cruds := []string{}
 	relations := []validate.Relation{
 		{Rule: "requires", Option: "belongs", Group: "", Others: []string{"blocks"}},
 		{Rule: "excludes", Option: "belongs", Group: "", Others: []string{"verbose"}},
+		{Rule: "requires-any", Option: "deep", Group: "", Others: []string{"pin", "check"}},
 		{Rule: "requires", Option: "sample", Group: "", Others: []string{"deep"}},
-		{Rule: "requires", Option: "rewrite", Group: "", Others: []string{"pin"}},
+		{Rule: "requires-any", Option: "rewrite", Group: "", Others: []string{"pin", "remote"}},
+		{Rule: "requires-any", Option: "dry_run", Group: "", Others: []string{"tag", "truncate", "pin", "unpin"}},
 		{Rule: "requires", Option: "metadata", Group: "", Others: []string{"pin"}},
 	}
 	return validate.CheckRelations(given, display, cruds, relations)

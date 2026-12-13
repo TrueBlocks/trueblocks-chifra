@@ -52,6 +52,36 @@ func TestCheckRelations(t *testing.T) {
 	}
 }
 
+func TestCheckRelationsRequiresAny(t *testing.T) {
+	relations := []Relation{
+		{Rule: "requires-any", Option: "rewrite", Others: []string{"pin", "remote"}},
+	}
+	tests := []struct {
+		given []string
+		want  string
+	}{
+		{nil, ""},
+		{[]string{"pin"}, ""},
+		{[]string{"rewrite", "pin"}, ""},
+		{[]string{"rewrite", "remote"}, ""},
+		{[]string{"rewrite", "pin", "remote"}, ""},
+		{[]string{"rewrite"}, "The --rewrite option is only available with --pin or --remote."},
+	}
+	for _, tt := range tests {
+		given := map[string]bool{}
+		for _, g := range tt.given {
+			given[g] = true
+		}
+		got := ""
+		if err := CheckRelations(given, map[string]string{}, nil, relations); err != nil {
+			got = err.Error()
+		}
+		if got != tt.want {
+			t.Errorf("%v: got %q, want %q", tt.given, got, tt.want)
+		}
+	}
+}
+
 func TestCheckRelationsRequires(t *testing.T) {
 	relations := []Relation{
 		{Rule: "requires", Option: "dry_run", Others: []string{"truncate"}},

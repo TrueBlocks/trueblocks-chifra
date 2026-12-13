@@ -17,9 +17,13 @@ func (opts *ChunksOptions) HandleManifest(rCtx *output.RenderCtx, blockNums []ba
 	_ = blockNums
 	chain := opts.Globals.Chain
 	testMode := opts.Globals.TestMode
+	// --remote shows the published manifest without touching the local one; only --rewrite saves it.
 	source := manifest.LocalCache
 	if opts.Remote {
-		source = manifest.FromContract
+		source = manifest.TempContract
+		if opts.Rewrite {
+			source = manifest.FromContract
+		}
 	}
 	man, err := manifest.LoadManifest(chain, opts.PublisherAddr, source)
 	if err != nil {

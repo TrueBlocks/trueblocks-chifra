@@ -9,7 +9,7 @@ import "strings"
 // Relation is one rule about which options may be used together. goMaker writes these from the
 // relations column of the option definitions into each command's generated checkRelations.
 type Relation struct {
-	Rule   string   // one-of, requires, excludes, or required-unless
+	Rule   string   // one-of, requires, excludes, required-unless, or requires-any
 	Option string   // the option the rule is on, or "" for the command's own row
 	Group  string   // for one-of only: the group's name
 	Others []string // the options the rule names
@@ -61,6 +61,21 @@ func CheckRelations(given map[string]bool, display map[string]string, cruds []st
 					if given[o] {
 						return Usage("The {0} and {1} options may not be used together.", show(r.Option), show(o))
 					}
+				}
+			}
+
+		case "requires-any":
+			if given[r.Option] {
+				found := false
+				for _, o := range r.Others {
+					found = found || given[o]
+				}
+				if !found {
+					names := make([]string, 0, len(r.Others))
+					for _, o := range r.Others {
+						names = append(names, show(o))
+					}
+					return Usage("The {0} option is only available with {1}.", show(r.Option), strings.Join(names, " or "))
 				}
 			}
 

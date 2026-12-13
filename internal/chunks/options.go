@@ -45,7 +45,7 @@ type ChunksOptions struct {
 	Publish    bool                     `json:"publish,omitempty"`    // Publish the manifest to the Unchained Index smart contract
 	Publisher  string                   `json:"publisher,omitempty"`  // For some query options, the publisher of the index
 	Truncate   base.Blknum              `json:"truncate,omitempty"`   // Truncate the entire index at this block (requires a block identifier)
-	Remote     bool                     `json:"remote,omitempty"`     // Prior to processing, retrieve the manifest from the Unchained Index smart contract
+	Remote     bool                     `json:"remote,omitempty"`     // Prior to processing, retrieve the manifest from the Unchained Index smart contract (add --rewrite to save it over the local manifest)
 	Belongs    []string                 `json:"belongs,omitempty"`    // In index mode only, checks the address(es) for inclusion in the given index chunk
 	Diff       bool                     `json:"diff,omitempty"`       // Compare two index portions (see notes)
 	FirstBlock base.Blknum              `json:"firstBlock,omitempty"` // First block to process (inclusive)
@@ -53,7 +53,7 @@ type ChunksOptions struct {
 	MaxAddrs   uint64                   `json:"maxAddrs,omitempty"`   // The max number of addresses to process in a given chunk
 	Deep       bool                     `json:"deep,omitempty"`       // If true, dig more deeply during checking (manifest only)
 	Sample     float64                  `json:"sample,omitempty"`     // For --deep only, check a random percentage of the chunks (for example, 5 for five percent)
-	Rewrite    bool                     `json:"rewrite,omitempty"`    // For the --pin --deep mode only, writes the manifest back to the index folder (see notes)
+	Rewrite    bool                     `json:"rewrite,omitempty"`    // With --pin, writes the manifest to the index folder rather than a temp folder (see notes); with --remote, saves the downloaded manifest over the local one
 	List       bool                     `json:"list,omitempty"`       // For the pins mode only, list the remote pins
 	Unpin      bool                     `json:"unpin,omitempty"`      // For the pins mode only, if true reads local ./unpins file for valid CIDs and remotely unpins each (skips non-CIDs)
 	Count      bool                     `json:"count,omitempty"`      // For certain modes only, display the count of records
