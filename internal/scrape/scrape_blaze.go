@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -241,20 +242,26 @@ func (bm *BlazeManager) syncedReporting(bn base.Blknum, force bool) {
 		return
 	}
 
+	// With a stop block (TB_SCRAPE_STOP_AT, set by khedra's --stop-at), count toward it
+	// instead of the chain's head.
+	target, where := bm.ripeBlock, bm.chain+" head"
+	if stop, err := strconv.ParseUint(os.Getenv("TB_SCRAPE_STOP_AT"), 10, 64); err == nil && stop > 0 {
+		target, where = base.Blknum(stop), "the stop block"
+	}
 	dist := base.Blknum(0)
-	if bm.ripeBlock > bn {
-		dist = (bm.ripeBlock - bn)
+	if target > bn {
+		dist = (target - bn)
 	}
 	if bm.isHeadless && dist < 100 {
 		return
 	}
-	msg := fmt.Sprintf("Scraping %-04d of %-04d at block %d of %d (%d blocks from %s head)",
+	msg := fmt.Sprintf("Scraping %-04d of %-04d at block %d of %d (%d blocks from %s)",
 		bm.nProcessed(),
 		bm.BlockCount(),
 		bn,
-		bm.ripeBlock,
+		target,
 		dist,
-		bm.chain,
+		where,
 	)
 	logger.Progress(true, msg)
 	lastUpdate = time.Now()
