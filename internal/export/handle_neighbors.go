@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
@@ -19,6 +20,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/monitor"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/ranges"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tslib"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
@@ -100,6 +102,12 @@ func (opts *ExportOptions) HandleNeighbors(rCtx *output.RenderCtx, monitorArray 
 					ts, _ := tslib.FromBnToTs(chain, base.Blknum(app.BlockNumber))
 					for _, n := range neighbors {
 						n.Timestamp = ts
+					}
+					// ...and how each neighbor took part in the transaction (this fetches it, so it is slow)
+					if !opts.Count {
+						if err := labelNeighbors(opts.Conn, &app, neighbors); err != nil {
+							errorChan <- err
+						}
 					}
 				}
 				nNeighbors += len(neighbors)
@@ -275,6 +283,91 @@ func (f *neighborFinder) find(addr base.Address, app *types.Appearance) ([]*type
 		return neighbors, true, fmt.Errorf("appearance %d.%d of %s is missing from index chunk %s", app.BlockNumber, app.TransactionIndex, addr.Hex(), c.rng)
 	}
 	return neighbors, true, nil
+}
+
+// labelNeighbors sets each neighbor's reason: how it took part in the appearance's transaction.
+// Rewards, withdrawals and genesis prefunds are not real transactions, so they are labelled from
+// their transaction number alone and nothing is fetched. Anything else fetches the transaction and
+// its receipt (from the cache if it is there).
+func labelNeighbors(conn *rpc.Connection, app *types.Appearance, neighbors []*types.Appearance) error {
+	reason := ""
+	switch txid := base.Txnum(app.TransactionIndex); {
+	case app.BlockNumber == 0:
+		reason = "prefund"
+	case txid == types.BlockReward, txid == types.UncleReward, txid == types.MisconfigReward:
+		reason = "miner"
+	case txid == types.ExternalReward:
+		reason = "external"
+	case txid == types.WithdrawalAmt:
+		reason = "withdrawal"
+	case txid >= types.TxFeeReward:
+		reason = "reward" // any other made-up transaction number
+	}
+	if reason != "" {
+		for _, n := range neighbors {
+			n.Reason = reason
+		}
+		return nil
+	}
+
+	tx, err := conn.GetTransactionByAppearance(&types.Appearance{
+		BlockNumber:      app.BlockNumber,
+		TransactionIndex: app.TransactionIndex,
+	}, false /* fetchTraces */)
+	if err != nil {
+		return fmt.Errorf("labelling the neighbors of %d.%d: %w", app.BlockNumber, app.TransactionIndex, err)
+	}
+	for _, n := range neighbors {
+		n.Reason = neighborReason(n.Address, tx)
+	}
+	return nil
+}
+
+// neighborReason ports the C++ assignReason. The checks run in a fixed order and the first strong
+// match wins: from, to, contract creation, then each log's emitter or first topic. Finding the
+// address inside the call data, a later log topic, or log data is a weak match (any 20 bytes can
+// look like an address): the address is still a neighbor, and keeps the last weak match found
+// unless a strong one turns up. "trace" means nothing matched at all; traces are not fetched.
+func neighborReason(addr base.Address, tx *types.Transaction) string {
+	if addr == tx.From {
+		return "from"
+	}
+	if addr == tx.To {
+		return "to"
+	}
+	if tx.Receipt != nil && addr == tx.Receipt.ContractAddress {
+		return "creation"
+	}
+
+	needle := strings.ToLower(strings.TrimPrefix(addr.Hex(), "0x"))
+	weak := ""
+	if strings.Contains(strings.ToLower(tx.Input), needle) {
+		weak = "input"
+	}
+
+	if tx.Receipt != nil {
+		for i, log := range tx.Receipt.Logs {
+			if log.Address == addr {
+				return fmt.Sprintf("log_%d_generator", i)
+			}
+			for j, topic := range log.Topics {
+				if strings.Contains(strings.ToLower(topic.Hex()), needle) {
+					if j == 0 {
+						return fmt.Sprintf("log_%d_topic_0", i)
+					}
+					weak = fmt.Sprintf("log_%d_topic_%d", i, j)
+				}
+			}
+			if strings.Contains(strings.ToLower(log.Data), needle) {
+				weak = fmt.Sprintf("log_%d_data", i)
+			}
+		}
+	}
+
+	if weak != "" {
+		return weak
+	}
+	return "trace"
 }
 
 /*
