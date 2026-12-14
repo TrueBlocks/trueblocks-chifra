@@ -18,11 +18,13 @@ import (
 // EXISTING_CODE
 
 type NeighborCount struct {
-	Address     base.Address        `json:"address"`
-	AddressName string              `json:"addressName,omitempty"`
-	Count       uint64              `json:"count"`
-	Role        string              `json:"role"`
-	Calcs       *NeighborCountCalcs `json:"calcs,omitempty"`
+	Address        base.Address        `json:"address"`
+	AddressName    string              `json:"addressName,omitempty"`
+	Count          uint64              `json:"count"`
+	NeighborOf     base.Address        `json:"neighborOf,omitempty"`
+	NeighborOfName string              `json:"neighborOfName,omitempty"`
+	Role           string              `json:"role"`
+	Calcs          *NeighborCountCalcs `json:"calcs,omitempty"`
 	// EXISTING_CODE
 	// EXISTING_CODE
 }
@@ -39,6 +41,7 @@ func (s *NeighborCount) Model(chain, format string, verbose bool, extraOpts map[
 
 	rawNames := []Labeler{
 		NewLabeler(s.Address, "address"),
+		NewLabeler(s.NeighborOf, "neighborOf"),
 	}
 	model := s.RawMap(props, &rawNames)
 	for k, v := range s.CalcMap(props) {
@@ -46,6 +49,10 @@ func (s *NeighborCount) Model(chain, format string, verbose bool, extraOpts map[
 	}
 
 	// EXISTING_CODE
+	if extraOpts["neighborOf"] == true {
+		// several export addresses: say whose neighbors are counted
+		order = append(order, "neighborOf")
+	}
 	// roles are known only with --verbose
 	if verbose {
 		order = append(order, "role")
@@ -79,6 +86,11 @@ func (s *NeighborCount) RawMap(p *ModelProps, needed *[]Labeler) map[string]any 
 	// EXISTING_CODE
 	if p.Verbose {
 		model["role"] = s.Role
+	}
+	if p.ExtraOpts["neighborOf"] == true {
+		model["neighborOf"] = s.NeighborOf
+	} else {
+		dropLabeler(needed, "neighborOf")
 	}
 	// EXISTING_CODE
 

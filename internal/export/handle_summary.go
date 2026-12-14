@@ -22,7 +22,7 @@ import (
 // one row per neighbor, busiest first, with its name if it has one. With --verbose, each neighbor's
 // role is found (which fetches every transaction, so it is slow) and the counts are kept per role,
 // grouped by role. --first_record and --max_records count summary rows. When several addresses are
-// given, their neighbors are counted together.
+// given, each one's neighbors are counted separately, in a neighborOf column.
 func (opts *ExportOptions) HandleSummary(rCtx *output.RenderCtx, monitorArray []monitor.Monitor) error {
 	chain := opts.Globals.Chain
 	testMode := opts.Globals.TestMode
@@ -49,9 +49,15 @@ func (opts *ExportOptions) HandleSummary(rCtx *output.RenderCtx, monitorArray []
 			ranges.RecordRange{First: opts.FirstRecord, Last: opts.GetMax()},
 		)
 
+		multi := len(monitorArray) > 1
 		type key struct {
+			of   base.Address // the export address, when there are several
 			role string
 			addr base.Address
+		}
+		position := map[base.Address]int{} // the order the export addresses were given in
+		for i, mon := range monitorArray {
+			position[mon.Address] = i
 		}
 		counts := map[key]uint64{}
 
@@ -99,6 +105,9 @@ func (opts *ExportOptions) HandleSummary(rCtx *output.RenderCtx, monitorArray []
 				}
 				for _, n := range neighbors {
 					k := key{addr: n.Address}
+					if multi {
+						k.of = mon.Address
+					}
 					if verbose {
 						k.role = summaryRole(n.Reason)
 					}
@@ -116,10 +125,14 @@ func (opts *ExportOptions) HandleSummary(rCtx *output.RenderCtx, monitorArray []
 
 		rows := make([]types.NeighborCount, 0, len(counts))
 		for k, c := range counts {
-			rows = append(rows, types.NeighborCount{Role: k.role, Address: k.addr, Count: c})
+			rows = append(rows, types.NeighborCount{NeighborOf: k.of, Role: k.role, Address: k.addr, Count: c})
 		}
-		// grouped by role (with --verbose), then busiest first, then by address so the order is stable
+		// grouped by export address (in the order given, when there are several), then by role (with
+		// --verbose), then busiest first, then by address so the order is stable
 		sort.Slice(rows, func(i, j int) bool {
+			if rows[i].NeighborOf != rows[j].NeighborOf {
+				return position[rows[i].NeighborOf] < position[rows[j].NeighborOf]
+			}
 			if rows[i].Role != rows[j].Role {
 				return rows[i].Role < rows[j].Role
 			}
@@ -141,7 +154,8 @@ func (opts *ExportOptions) HandleSummary(rCtx *output.RenderCtx, monitorArray []
 	}
 
 	extraOpts := map[string]any{
-		"loadNames": true, // the summary is about who the neighbors are, so always show names
+		"loadNames":  true, // the summary is about who the neighbors are, so always show names
+		"neighborOf": len(monitorArray) > 1,
 	}
 
 	return output.StreamMany(rCtx, fetchData, opts.Globals.OutputOptsWithExtra(extraOpts))

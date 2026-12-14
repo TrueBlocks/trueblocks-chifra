@@ -78,3 +78,15 @@ func reorderFields(fields []string) []string {
 
 	return result
 }
+
+// dropLabeler removes the named field from the fields to be labelled with names, for a field that
+// is not shown in this output (so no empty name column appears for it).
+func dropLabeler(needed *[]Labeler, name string) {
+	kept := (*needed)[:0]
+	for _, l := range *needed {
+		if l.name != name {
+			kept = append(kept, l)
+		}
+	}
+	*needed = kept
+}
