@@ -36,8 +36,6 @@ type Appearance struct {
 	Address          base.Address     `json:"address"`
 	AddressName      string           `json:"addressName,omitempty"`
 	BlockNumber      uint32           `json:"blockNumber"`
-	NeighborOf       base.Address     `json:"neighborOf,omitempty"`
-	NeighborOfName   string           `json:"neighborOfName,omitempty"`
 	Reason           string           `json:"reason,omitempty"`
 	Timestamp        base.Timestamp   `json:"timestamp"`
 	TraceIndex       uint32           `json:"traceIndex,omitempty"`
@@ -59,7 +57,6 @@ func (s *Appearance) Model(chain, format string, verbose bool, extraOpts map[str
 
 	rawNames := []Labeler{
 		NewLabeler(s.Address, "address"),
-		NewLabeler(s.NeighborOf, "neighborOf"),
 	}
 	model := s.RawMap(props, &rawNames)
 	for k, v := range s.CalcMap(props) {
@@ -82,11 +79,6 @@ func (s *Appearance) Model(chain, format string, verbose bool, extraOpts map[str
 		"address",
 		"blockNumber",
 		"transactionIndex",
-	}
-
-	if extraOpts["neighborOf"] == true {
-		// --neighbors with several export addresses: say whose neighbor each row is
-		order = append([]string{"neighborOf"}, order...)
 	}
 
 	if extraOpts["uniq"] == true {
@@ -148,9 +140,6 @@ func (s *Appearance) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 		if p.Verbose {
 			model["timestamp"] = s.Timestamp
 		}
-		if p.ExtraOpts["neighborOf"] == true {
-			model["neighborOf"] = s.NeighborOf
-		}
 	} else if p.ExtraOpts["export"] == true && p.Format == "json" {
 		if p.Verbose {
 			if s.Timestamp != base.NOPOSI {
@@ -169,9 +158,6 @@ func (s *Appearance) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 			}
 			model["timestamp"] = s.Timestamp
 		}
-	}
-	if p.ExtraOpts["neighborOf"] != true {
-		dropLabeler(needed, "neighborOf")
 	}
 	// EXISTING_CODE
 

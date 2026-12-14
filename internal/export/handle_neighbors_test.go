@@ -74,10 +74,10 @@ func TestLabelNeighborsMadeUpTransactions(t *testing.T) {
 		{100, types.WithdrawalAmt, "withdrawal"},
 	}
 	for _, c := range cases {
-		n := &types.Appearance{Address: base.HexToAddress("0x1234567890123456789012345678901234567890")}
+		n := &types.Neighbor{Address: base.HexToAddress("0x1234567890123456789012345678901234567890")}
 		app := &types.Appearance{BlockNumber: c.bn, TransactionIndex: uint32(c.txid)}
 		// a nil connection proves nothing is fetched for these
-		if err := labelNeighbors(nil, app, []*types.Appearance{n}); err != nil {
+		if err := labelNeighbors(nil, app, []*types.Neighbor{n}); err != nil {
 			t.Fatal(err)
 		}
 		if n.Reason != c.want {

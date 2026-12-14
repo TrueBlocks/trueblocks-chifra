@@ -150,7 +150,6 @@ func (opts *ExportOptions) HandleNeighbors(rCtx *output.RenderCtx, monitorArray 
 	}
 
 	extraOpts := map[string]any{
-		"uniq":       true,
 		"neighborOf": len(monitorArray) > 1, // several export addresses: say whose neighbor each row is
 	}
 
@@ -246,7 +245,7 @@ func (f *neighborFinder) close() {
 // app. inChunk is false if no finished chunk holds the appearance's block yet. If the chunk holds
 // the transaction but not addr in it, the index and the address's appearance list disagree: the
 // other neighbors are still returned, along with an error that names the problem.
-func (f *neighborFinder) find(addr base.Address, app *types.Appearance) ([]*types.Appearance, bool, error) {
+func (f *neighborFinder) find(addr base.Address, app *types.Appearance) ([]*types.Neighbor, bool, error) {
 	c := f.chunkFor(base.Blknum(app.BlockNumber))
 	if c == nil {
 		return nil, false, nil
@@ -262,7 +261,7 @@ func (f *neighborFinder) find(addr base.Address, app *types.Appearance) ([]*type
 		return nil, true, err
 	}
 
-	neighbors := make([]*types.Appearance, 0, len(positions))
+	neighbors := make([]*types.Neighbor, 0, len(positions))
 	foundSelf := false
 	for _, pos := range positions {
 		a, err := f.chunk.AddressAtPosition(pos)
@@ -273,7 +272,7 @@ func (f *neighborFinder) find(addr base.Address, app *types.Appearance) ([]*type
 			foundSelf = true
 			continue
 		}
-		neighbors = append(neighbors, &types.Appearance{
+		neighbors = append(neighbors, &types.Neighbor{
 			Address:          a,
 			NeighborOf:       addr,
 			BlockNumber:      app.BlockNumber,
@@ -291,7 +290,7 @@ func (f *neighborFinder) find(addr base.Address, app *types.Appearance) ([]*type
 // Rewards, withdrawals and genesis prefunds are not real transactions, so they are labelled from
 // their transaction number alone and nothing is fetched. Anything else fetches the transaction and
 // its receipt (from the cache if it is there).
-func labelNeighbors(conn *rpc.Connection, app *types.Appearance, neighbors []*types.Appearance) error {
+func labelNeighbors(conn *rpc.Connection, app *types.Appearance, neighbors []*types.Neighbor) error {
 	reason := ""
 	switch txid := base.Txnum(app.TransactionIndex); {
 	case app.BlockNumber == 0:
