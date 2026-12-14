@@ -36,7 +36,7 @@ func (opts *ScrapeOptions) HandleTouch(rCtx *output.RenderCtx) error {
 		var chunk index.Chunk
 		var bm = BlazeManager{}
 		_ = file.StringToAsciiFile(stagePath, base.SkippedSender.Hex()+"\t0\t0\n")
-		appMap, _, nAppearances := bm.AsciiFileToAppearanceMap(stagePath)
+		appMap, nAppearances := bm.AsciiFileToAppearanceMap(stagePath)
 		if report, err := chunk.Write(chain, base.ZeroAddr, indexPath, appMap, nAppearances); err != nil {
 			errorChan <- err
 		} else {

@@ -61,37 +61,42 @@ func TestRescrapeTargets(t *testing.T) {
 	}
 }
 
-func TestIsCut(t *testing.T) {
-	if isCut(1999999, 2000000, false) {
+func TestCutBefore(t *testing.T) {
+	if cutBefore(1999999, 5, 2000000) {
 		t.Error("cut below the limit")
 	}
-	if !isCut(2000000, 2000000, false) || !isCut(2000017, 2000000, false) {
-		t.Error("no cut at or past the limit")
+	if !cutBefore(2000000, 5, 2000000) || !cutBefore(2000017, 1, 2000000) {
+		t.Error("no cut before a block with appearances at or past the limit")
 	}
-	if !isCut(10, 2000000, true) {
-		t.Error("no cut at a snap point")
+	if cutBefore(2000017, 0, 2000000) {
+		t.Error("cut before a block with no appearances; it belongs to the full chunk")
 	}
 }
 
 func TestChunkEnds(t *testing.T) {
 	tests := []struct {
-		name     string
-		bn       base.Blknum
-		nApps    int
-		isSnap   bool
-		wantDone bool
-		wantErr  bool
+		name      string
+		bn        base.Blknum
+		nBefore   int
+		thisCount int
+		isSnap    bool
+		wantDone  bool
+		wantErr   bool
 	}{
-		{"below the limit, not a snap", 150, 1999999, false, false, false},
-		{"limit reached at the old end", 200, 2000000, false, true, false},
-		{"limit passed at the old end", 200, 2000017, false, true, false},
-		{"snap at the old end", 200, 10, true, true, false},
-		{"limit reached early", 150, 2000000, false, false, true},
-		{"snap reached early", 150, 10, true, false, true},
+		{"below the limit, not a snap", 150, 1999990, 5, false, false, false},
+		{"limit reached at the old end", 200, 1999990, 10, false, true, false},
+		{"limit passed at the old end", 200, 1999990, 27, false, true, false},
+		{"full, then an empty old end", 200, 2000027, 0, false, true, false},
+		{"full, then empty blocks before the old end", 150, 2000027, 0, false, false, false},
+		{"snap at the old end", 200, 10, 0, true, true, false},
+		{"limit reached early", 150, 1999990, 10, false, false, false},
+		{"full before a block with appearances", 150, 2000000, 3, false, false, true},
+		{"full before the old end, which has appearances", 200, 2000000, 3, false, false, true},
+		{"snap reached early", 150, 10, 0, true, false, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			done, err := chunkEnds(tt.bn, 200, tt.nApps, 2000000, tt.isSnap)
+			done, err := chunkEnds(tt.bn, 200, tt.nBefore, tt.thisCount, 2000000, tt.isSnap)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}

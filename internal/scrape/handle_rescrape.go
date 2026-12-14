@@ -152,11 +152,19 @@ func (opts *ScrapeOptions) rescrapeGap(ctx context.Context, meta *types.MetaData
 			if err != nil {
 				return "", err
 			}
+			if cutBefore(nApps, thisCount, int(bm.PerChunk())) {
+				rng := ranges.FileRange{First: start, Last: bn - 1}
+				if err := bm.writeChunk(rng, appMap, nApps); err != nil {
+					return "", err
+				}
+				return fmt.Sprintf("%s built", rng), nil
+			}
 			nApps += thisCount
 			for addr, apps := range thisMap {
 				appMap[addr] = append(appMap[addr], apps...)
 			}
-			if isCut(nApps, int(bm.PerChunk()), bm.IsSnap(bn)) {
+			// A full chunk also ends at limit, because the next chunk starts after it.
+			if bm.IsSnap(bn) || (bn == limit && nApps >= int(bm.PerChunk())) {
 				rng := ranges.FileRange{First: start, Last: bn}
 				if err := bm.writeChunk(rng, appMap, nApps); err != nil {
 					return "", err
@@ -226,7 +234,7 @@ func (bm *BlazeManager) readBlock(bn base.Blknum) (map[string][]types.AppRecord,
 	if !file.FileExists(ripeFn) && !bm.AllowMissing() && !bm.hasNoAddresses(bn) {
 		return nil, 0, fmt.Errorf("ripe file not found for block %d", bn)
 	}
-	thisMap, _, thisCount := bm.AsciiFileToAppearanceMap(ripeFn)
+	thisMap, thisCount := bm.AsciiFileToAppearanceMap(ripeFn)
 	return thisMap, thisCount, nil
 }
 
@@ -246,8 +254,8 @@ func (bm *BlazeManager) writeChunk(rng ranges.FileRange, appMap map[string][]typ
 }
 
 // cutChunk reads the ripe files for the chunk's blocks in order, applying the same
-// consolidation rule as the scraper (a snap point or the appearance limit). It fails
-// unless that rule cuts the chunk exactly at its old last block.
+// consolidation rule as the scraper (see cutBefore). It fails unless that rule ends the
+// chunk exactly at its old last block.
 func (bm *BlazeManager) cutChunk(rng ranges.FileRange) (map[string][]types.AppRecord, int, error) {
 	appMap := make(map[string][]types.AppRecord)
 	nApps := 0
@@ -256,36 +264,37 @@ func (bm *BlazeManager) cutChunk(rng ranges.FileRange) (map[string][]types.AppRe
 		if err != nil {
 			return nil, 0, err
 		}
+		done, err := chunkEnds(bn, rng.Last, nApps, thisCount, int(bm.PerChunk()), bm.IsSnap(bn))
+		if err != nil {
+			return nil, 0, err
+		}
 		nApps += thisCount
 		for addr, apps := range thisMap {
 			appMap[addr] = append(appMap[addr], apps...)
 		}
-		if done, err := chunkEnds(bn, rng.Last, nApps, int(bm.PerChunk()), bm.IsSnap(bn)); err != nil {
-			return nil, 0, err
-		} else if done {
+		if done {
 			return appMap, nApps, nil
 		}
 	}
 	return nil, 0, fmt.Errorf("the rebuilt chunk would not end at block %d (%d appearances, not a snap point)", rng.Last, nApps)
 }
 
-// chunkEnds applies the scraper's consolidation rule at block bn (a snap point, or at least
-// perChunk appearances). It reports whether the chunk ends at bn, and fails if it would end
-// anywhere but last, the old chunk's last block.
-func chunkEnds(bn, last base.Blknum, nApps, perChunk int, isSnap bool) (bool, error) {
-	if !isCut(nApps, perChunk, isSnap) {
-		return false, nil
+// chunkEnds applies the scraper's consolidation rule at block bn of a chunk that ended at
+// last. nBefore is the chunk's appearances before bn and thisCount is bn's own. A full
+// chunk ends before the next block with appearances; it ends at last only if the next
+// chunk starts after it. A snap point ends the chunk at that block. It reports whether the
+// chunk ends at bn, and fails if the rule would end it anywhere but last.
+func chunkEnds(bn, last base.Blknum, nBefore, thisCount, perChunk int, isSnap bool) (bool, error) {
+	if cutBefore(nBefore, thisCount, perChunk) {
+		return false, fmt.Errorf("the rebuilt chunk would end at block %d, not %d", bn-1, last)
 	}
-	if bn != last {
-		return false, fmt.Errorf("the rebuilt chunk would end at block %d, not %d", bn, last)
+	if isSnap {
+		if bn != last {
+			return false, fmt.Errorf("the rebuilt chunk would end at block %d, not %d", bn, last)
+		}
+		return true, nil
 	}
-	return true, nil
-}
-
-// isCut is the scraper's consolidation rule: a chunk ends at a snap point or once it holds
-// at least perChunk appearances.
-func isCut(nApps, perChunk int, isSnap bool) bool {
-	return isSnap || nApps >= perChunk
+	return bn == last && nBefore+thisCount >= perChunk, nil
 }
 
 // markManifest sets the index and bloom hashes of the rescraped chunk to a sentinel in the

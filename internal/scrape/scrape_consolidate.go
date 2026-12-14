@@ -45,16 +45,46 @@ func (bm *BlazeManager) Consolidate(ctx context.Context, blocks []base.Blknum) e
 	nAppsFound := 0
 	nAddrsFound := 0
 
-	// Load the stage into the map...
-	exists := file.FileExists(stageFn) // order matters
-	appMap, chunkRange, nAppearances := bm.AsciiFileToAppearanceMap(stageFn)
-	if !exists {
-		// Brand new stage.
-		chunkRange = ranges.FileRange{First: bm.meta.Finalized + 1, Last: blocks[0]}
+	// Load the stage into the map. The stage starts where its file name says, the block after
+	// the last chunk. Its first appearance may come later, after blocks that have none.
+	chunkRange := ranges.FileRange{First: bm.meta.Finalized + 1, Last: blocks[0]}
+	if file.FileExists(stageFn) {
+		chunkRange.First = ranges.RangeFromFilename(stageFn).First
+	}
+	appMap, nAppearances := bm.AsciiFileToAppearanceMap(stageFn)
+
+	perChunk := int(bm.PerChunk())
+	nChunks := 0
+
+	// consolidate writes the chunk chunkRange holds and starts the next one after it.
+	consolidate := func(isSnap bool) error {
+		chunkPath := filepath.Join(config.PathToIndex(chain), "finalized", chunkRange.String()+".bin")
+		publisher := base.ZeroAddr
+		var chunk index.Chunk
+		if report, err := chunk.Write(chain, publisher, chunkPath, appMap, nAppearances); err != nil {
+			// Remove file if it exists, because it might not be correct
+			_ = os.Remove(index.ToIndexPath(chunkPath))
+			return NewCriticalError(err)
+		} else if report == nil {
+			logger.ShouldNotHappen("write chunk returned empty report")
+		} else {
+			logger.Info(report.Report(isSnap, file.FileSize(chunkPath)))
+		}
+		// TODO: THIS IS PART OF THE NOTIFY CODE TO BE USED FOR MONITORING
+		if err := bm.opts.NotifyChunkWritten(chunk, chunkPath); err != nil {
+			return err
+		}
+
+		// reset for next chunk
+		bm.meta, _ = bm.opts.Conn.GetMetaData(bm.IsTestMode())
+		appMap = make(map[string][]types.AppRecord, 0)
+		chunkRange.First = chunkRange.Last + 1
+		nAppearances = 0
+		nChunks++
+		return nil
 	}
 
 	// For each block...
-	nChunks := 0
 	for _, block := range blocks {
 		if ctx.Err() != nil {
 			// This means the context got cancelled, i.e. we got a SIGINT.
@@ -80,8 +110,19 @@ func (bm *BlazeManager) Consolidate(ctx context.Context, blocks []base.Blknum) e
 			}
 		}
 
-		// Read in the ripe file, add it to the appMap and...
-		thisMap, _, thisCount := bm.AsciiFileToAppearanceMap(ripeFn)
+		// Read in the ripe file...
+		thisMap, thisCount := bm.AsciiFileToAppearanceMap(ripeFn)
+
+		// ...end a full chunk just before it if it has appearances, so the empty blocks
+		// after the full chunk stay in that chunk...
+		if cutBefore(nAppearances, thisCount, perChunk) {
+			chunkRange.Last = block - 1
+			if err := consolidate(false); err != nil {
+				return err
+			}
+		}
+
+		// ...add it to the appMap...
 		nAppearances += thisCount
 		nAppsFound += thisCount
 		nAddrsFound += len(thisMap)
@@ -90,41 +131,17 @@ func (bm *BlazeManager) Consolidate(ctx context.Context, blocks []base.Blknum) e
 		}
 		chunkRange.Last = block
 
-		// ...decide if we need to consolidate...
-		isSnap := bm.IsSnap(chunkRange.Last)            // Have we hit a snap point?
-		isOvertop := nAppearances >= int(bm.PerChunk()) // Does this block overtop a chunk?
-		if isSnap || isOvertop {
-			// Make a chunk - i.e., consolidate
-			chunkPath := filepath.Join(config.PathToIndex(chain), "finalized", chunkRange.String()+".bin")
-			publisher := base.ZeroAddr
-			var chunk index.Chunk
-			if report, err := chunk.Write(chain, publisher, chunkPath, appMap, nAppearances); err != nil {
-				// Remove file if it exists, because it might not be correct
-				_ = os.Remove(index.ToIndexPath(chunkPath))
-				return NewCriticalError(err)
-			} else if report == nil {
-				logger.ShouldNotHappen("write chunk returned empty report")
-			} else {
-				logger.Info(report.Report(isSnap, file.FileSize(chunkPath)))
-			}
-			// TODO: THIS IS PART OF THE NOTIFY CODE TO BE USED FOR MONITORING
-			if err = bm.opts.NotifyChunkWritten(chunk, chunkPath); err != nil {
+		// ...and end the chunk here if this is a snap point.
+		if bm.IsSnap(block) {
+			if err := consolidate(true); err != nil {
 				return err
 			}
-
-			// reset for next chunk
-			bm.meta, _ = bm.opts.Conn.GetMetaData(bm.IsTestMode())
-			appMap = make(map[string][]types.AppRecord, 0)
-			chunkRange.First = chunkRange.Last + 1
-			chunkRange.Last = chunkRange.Last + 1
-			nAppearances = 0
-			nChunks++
 		}
 	}
 
 	var newRange ranges.FileRange
 	if len(appMap) > 0 { // are there any appearances in this block range?
-		newRange = ranges.FileRange{First: bm.meta.Finalized + 1, Last: 0}
+		newRange = ranges.FileRange{First: chunkRange.First, Last: 0}
 
 		// We need an array because we're going to write it back to disc
 		appearances := make([]string, 0, nAppearances)
@@ -171,16 +188,24 @@ func (bm *BlazeManager) Consolidate(ctx context.Context, blocks []base.Blknum) e
 	return nil
 }
 
+// cutBefore is the appearance limit of the consolidation rule. A chunk ends at a snap point,
+// or, once it holds at least perChunk appearances, just before the next block that has
+// appearances. Blocks with no appearances after the limit is reached stay in the full chunk,
+// so each chunk starts the block after the one before it and no block is left out. It reports
+// whether a chunk holding nApps appearances ends before a block with thisCount appearances.
+func cutBefore(nApps, thisCount, perChunk int) bool {
+	return nApps >= perChunk && thisCount > 0
+}
+
 // AsciiFileToAppearanceMap reads the appearances from the stage file and returns them as a map
-func (bm *BlazeManager) AsciiFileToAppearanceMap(fn string) (map[string][]types.AppRecord, ranges.FileRange, int) {
+func (bm *BlazeManager) AsciiFileToAppearanceMap(fn string) (map[string][]types.AppRecord, int) {
 	appearances := file.AsciiFileToLines(fn)
 	os.Remove(fn) // It's okay to remove this. If it fails, we'll just start over.
 
 	appMap := make(map[string][]types.AppRecord, len(appearances))
-	fileRange := ranges.FileRange{First: base.NOPOSN, Last: 0}
 
 	if len(appearances) == 0 {
-		return appMap, ranges.FileRange{First: 0, Last: 0}, 0
+		return appMap, 0
 	}
 
 	nAdded := 0
@@ -194,8 +219,6 @@ func (bm *BlazeManager) AsciiFileToAppearanceMap(fn string) (map[string][]types.
 			if addr == base.SentinelAddr.Hex() && txid == types.MisconfigReward {
 				continue
 			}
-			fileRange.First = min(fileRange.First, bn)
-			fileRange.Last = max(fileRange.Last, bn)
 			appMap[addr] = append(appMap[addr], types.AppRecord{
 				BlockNumber:      uint32(bn),
 				TransactionIndex: uint32(txid),
@@ -204,7 +227,7 @@ func (bm *BlazeManager) AsciiFileToAppearanceMap(fn string) (map[string][]types.
 		}
 	}
 
-	return appMap, fileRange, nAdded
+	return appMap, nAdded
 }
 
 // hasNoAddresses returns true if (a) the miner is zero, (b) there are no transactions,
