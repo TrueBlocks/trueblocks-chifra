@@ -14,6 +14,7 @@ import (
 
 	exportPkg "github.com/TrueBlocks/trueblocks-chifra/v6/internal/export"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/caps"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
 	outputHelpers "github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output/helpers"
@@ -87,6 +88,7 @@ func init() {
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Count, "count", "U", false, `for --appearances mode only, display only the count of records`)
 	exportCmd.Flags().Uint64VarP(&exportPkg.GetOptions().FirstRecord, "first_record", "c", 0, `the first record to process`)
 	exportCmd.Flags().Uint64VarP(&exportPkg.GetOptions().MaxRecords, "max_records", "e", 250, `the maximum number of records to process`)
+	exportCmd.Flags().Uint64VarP(&exportPkg.GetOptions().MaxTraces, "max_traces", "", 250, `for --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace (hidden)`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Relevant, "relevant", "N", false, `for log and accounting export only, export only logs relevant to one of the given export addresses`)
 	exportCmd.Flags().StringSliceVarP(&exportPkg.GetOptions().Emitter, "emitter", "m", nil, `for the --logs option only, filter logs to show only those logs emitted by the given address(es)`)
 	exportCmd.Flags().StringSliceVarP(&exportPkg.GetOptions().Topic, "topic", "B", nil, `for the --logs option only, filter logs to show only those with this topic(s)`)
@@ -102,6 +104,9 @@ One of [ in | out | zero ]`)
 	exportCmd.Flags().Uint64VarP((*uint64)(&exportPkg.GetOptions().FirstBlock), "first_block", "F", 0, `first block to process (inclusive)`)
 	exportCmd.Flags().Uint64VarP((*uint64)(&exportPkg.GetOptions().LastBlock), "last_block", "L", 0, `last block to process (inclusive)`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Accounting, "accounting", "C", false, `deprecated option, you may simply remove it`)
+	if !base.IsTestMode() {
+		_ = exportCmd.Flags().MarkHidden("max_traces")
+	}
 	globals.InitGlobals("export", exportCmd, &exportPkg.GetOptions().Globals, capabilities)
 
 	exportCmd.SetUsageTemplate(UsageWithNotes(notesExport))

@@ -48,6 +48,7 @@ type ExportOptions struct {
 	Count       bool                  `json:"count,omitempty"`       // For --appearances mode only, display only the count of records
 	FirstRecord uint64                `json:"firstRecord,omitempty"` // The first record to process
 	MaxRecords  uint64                `json:"maxRecords,omitempty"`  // The maximum number of records to process
+	MaxTraces   uint64                `json:"maxTraces,omitempty"`   // For --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace
 	Relevant    bool                  `json:"relevant,omitempty"`    // For log and accounting export only, export only logs relevant to one of the given export addresses
 	Emitter     []string              `json:"emitter,omitempty"`     // For the --logs option only, filter logs to show only those logs emitted by the given address(es)
 	Topic       []string              `json:"topic,omitempty"`       // For the --logs option only, filter logs to show only those with this topic(s)
@@ -71,6 +72,7 @@ type ExportOptions struct {
 
 var defaultExportOptions = ExportOptions{
 	MaxRecords: 250,
+	MaxTraces:  250,
 	LastBlock:  base.NOPOSN,
 }
 
@@ -96,6 +98,7 @@ func (opts *ExportOptions) testLog() {
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
 	logger.TestLog(opts.FirstRecord != 0, "FirstRecord: ", opts.FirstRecord)
 	logger.TestLog(opts.MaxRecords != 250, "MaxRecords: ", opts.MaxRecords)
+	logger.TestLog(opts.MaxTraces != 250, "MaxTraces: ", opts.MaxTraces)
 	logger.TestLog(opts.Relevant, "Relevant: ", opts.Relevant)
 	logger.TestLog(len(opts.Emitter) > 0, "Emitter: ", opts.Emitter)
 	logger.TestLog(len(opts.Topic) > 0, "Topic: ", opts.Topic)
@@ -134,6 +137,7 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 	copy.Globals.Caps = getCaps()
 	opts := &copy
 	opts.MaxRecords = 250
+	opts.MaxTraces = 250
 	opts.LastBlock = base.NOPOSN
 	for key, value := range values {
 		switch key {
@@ -186,6 +190,8 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 			opts.FirstRecord = base.MustParseUint64(value[0])
 		case "maxRecords":
 			opts.MaxRecords = base.MustParseUint64(value[0])
+		case "maxTraces":
+			opts.MaxTraces = base.MustParseUint64(value[0])
 		case "relevant":
 			opts.Relevant = true
 		case "emitter":
@@ -326,6 +332,7 @@ func ResetOptions(testMode bool) {
 	// EXISTING_CODE
 	// EXISTING_CODE
 	opts.MaxRecords = 250
+	opts.MaxTraces = 250
 	opts.LastBlock = base.NOPOSN
 	defaultExportOptions = opts
 }
@@ -360,7 +367,7 @@ func (opts *ExportOptions) Validate() error {
 // TODO: In the old C++ code, we used to be able to customize the display of the output with a configuration string. This is a VERY important feature as it captures users
 // TODO: In the old C++ code, the first address on the command line was `accountedFor`. Is that still true? Or do we now do accounting for multiple addresses? There should be testing.
 // TODO: In the old C++ code, we used to load knownABIs if we were articulating. Is this still true? Do we load the known ABIs and then overlay them with contract specific clashes? (We should.)
-// TODO: In the old C++ code, we used to be able to configure certain things - for example, `--cache` is on by default for all queries, `--cache_traces` is on by default, display strings, max_records, max_traces for dDos protection, etc.
+// TODO: In the old C++ code, we used to be able to configure certain things - for example, `--cache` is on by default for all queries, `--cache_traces` is on by default, display strings, max_records, etc.
 // TODO: Need much better testing surrounding fourBytes, topics, emitters, relevant, etc. It's also very poorly documented.
 // TODO: In the old C++ code, the ArticulateAll routine used to identify transactions as token related. Do we still do that? Must we? Why did we do that?
 

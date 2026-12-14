@@ -63,6 +63,12 @@ func (opts *TracesOptions) HandleShow(rCtx *output.RenderCtx) error {
 						delete(thisMap, app)
 						return fmt.Errorf("transaction at %s has no traces", app.Orig())
 
+					} else if types.IsDdosTransaction(chain, tx, opts.MaxTraces) {
+						tx.Traces = []types.Trace{types.NewDdosTrace(tx)}
+						*value = *tx
+						bar.Tick()
+						return nil
+
 					} else {
 						for index := range tx.Traces {
 							if opts.Articulate {

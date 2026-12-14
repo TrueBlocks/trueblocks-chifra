@@ -14,6 +14,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
 	tracesPkg "github.com/TrueBlocks/trueblocks-chifra/v6/internal/traces"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/caps"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
 	outputHelpers "github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output/helpers"
@@ -64,6 +65,10 @@ func init() {
 	tracesCmd.Flags().BoolVarP(&tracesPkg.GetOptions().Articulate, "articulate", "a", false, `articulate the retrieved data if ABIs can be found`)
 	tracesCmd.Flags().StringVarP(&tracesPkg.GetOptions().Filter, "filter", "f", "", `call the node's trace_filter routine with bang-separated filter`)
 	tracesCmd.Flags().BoolVarP(&tracesPkg.GetOptions().Count, "count", "U", false, `display only the number of traces for the transaction (fast)`)
+	tracesCmd.Flags().Uint64VarP(&tracesPkg.GetOptions().MaxTraces, "max_traces", "", 250, `a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace (hidden)`)
+	if !base.IsTestMode() {
+		_ = tracesCmd.Flags().MarkHidden("max_traces")
+	}
 	globals.InitGlobals("traces", tracesCmd, &tracesPkg.GetOptions().Globals, capabilities)
 
 	tracesCmd.SetUsageTemplate(UsageWithNotes(notesTraces))

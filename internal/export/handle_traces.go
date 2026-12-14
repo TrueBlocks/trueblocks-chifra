@@ -66,7 +66,12 @@ func (opts *ExportOptions) HandleTraces(rCtx *output.RenderCtx, monitorArray []m
 							return err
 						} else {
 							passes := filter.PassesTxFilter(tx)
-							if passes {
+							if passes && types.IsDdosTransaction(opts.Globals.Chain, tx, opts.MaxTraces) {
+								if !opts.Factory {
+									trace := types.NewDdosTrace(tx)
+									*value = append(*value, &trace)
+								}
+							} else if passes {
 								for index, trace := range tx.Traces {
 									trace.TraceIndex = base.Tracenum(index)
 									isCreate := trace.Action.CallType == "creation" || trace.TraceType == "create"

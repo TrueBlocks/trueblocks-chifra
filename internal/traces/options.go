@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/caps"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/identifiers"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
@@ -33,6 +34,7 @@ type TracesOptions struct {
 	Articulate     bool                     `json:"articulate,omitempty"`     // Articulate the retrieved data if ABIs can be found
 	Filter         string                   `json:"filter,omitempty"`         // Call the node's trace_filter routine with bang-separated filter
 	Count          bool                     `json:"count,omitempty"`          // Display only the number of traces for the transaction (fast)
+	MaxTraces      uint64                   `json:"maxTraces,omitempty"`      // A mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace
 	Globals        globals.GlobalOptions    `json:"globals,omitempty"`        // The global options
 	Conn           *rpc.Connection          `json:"conn,omitempty"`           // The connection to the RPC server
 	BadFlag        error                    `json:"badFlag,omitempty"`        // An error flag if needed
@@ -40,7 +42,9 @@ type TracesOptions struct {
 	// EXISTING_CODE
 }
 
-var defaultTracesOptions = TracesOptions{}
+var defaultTracesOptions = TracesOptions{
+	MaxTraces: 250,
+}
 
 // testLog is used only during testing to export the options for this test case.
 func (opts *TracesOptions) testLog() {
@@ -48,6 +52,7 @@ func (opts *TracesOptions) testLog() {
 	logger.TestLog(opts.Articulate, "Articulate: ", opts.Articulate)
 	logger.TestLog(len(opts.Filter) > 0, "Filter: ", opts.Filter)
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
+	logger.TestLog(opts.MaxTraces != 250, "MaxTraces: ", opts.MaxTraces)
 	opts.Conn.TestLog()
 	opts.Globals.TestLog()
 }
@@ -71,6 +76,7 @@ func TracesFinishParseInternal(w io.Writer, values url.Values) *TracesOptions {
 	copy := defaultTracesOptions
 	copy.Globals.Caps = getCaps()
 	opts := &copy
+	opts.MaxTraces = 250
 	for key, value := range values {
 		switch key {
 		case "transactions":
@@ -84,6 +90,8 @@ func TracesFinishParseInternal(w io.Writer, values url.Values) *TracesOptions {
 			opts.Filter = value[0]
 		case "count":
 			opts.Count = true
+		case "maxTraces":
+			opts.MaxTraces = base.MustParseUint64(value[0])
 		default:
 			if !copy.Globals.Caps.HasKey(key) {
 				err := validate.Usage("Invalid key ({0}) in {1} route.", key, "traces")
@@ -157,6 +165,7 @@ func ResetOptions(testMode bool) {
 	opts.Globals.Caps = getCaps()
 	// EXISTING_CODE
 	// EXISTING_CODE
+	opts.MaxTraces = 250
 	defaultTracesOptions = opts
 }
 
