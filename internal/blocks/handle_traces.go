@@ -71,6 +71,7 @@ func (opts *BlocksOptions) HandleTraces(rCtx *output.RenderCtx) error {
 						return fmt.Errorf("block at %d has no traces", bn)
 
 					} else {
+						traces = types.ReplaceDdosTraces(chain, traces, opts.MaxTraces)
 						l := make([]types.Trace, 0, len(traces))
 						for index := range traces {
 							if opts.Articulate {

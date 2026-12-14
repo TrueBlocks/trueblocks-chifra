@@ -14,6 +14,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
 	transactionsPkg "github.com/TrueBlocks/trueblocks-chifra/v6/internal/transactions"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/caps"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
 	outputHelpers "github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output/helpers"
@@ -70,6 +71,10 @@ One of [ from | to ]`)
 	transactionsCmd.Flags().StringSliceVarP(&transactionsPkg.GetOptions().Emitter, "emitter", "m", nil, `for the --logs option only, filter logs to show only those logs emitted by the given address(es)`)
 	transactionsCmd.Flags().StringSliceVarP(&transactionsPkg.GetOptions().Topic, "topic", "B", nil, `for the --logs option only, filter logs to show only those with this topic(s)`)
 	transactionsCmd.Flags().BoolVarP(&transactionsPkg.GetOptions().CacheTraces, "cache_traces", "R", false, `force the transaction's traces into the cache`)
+	transactionsCmd.Flags().Uint64VarP(&transactionsPkg.GetOptions().MaxTraces, "max_traces", "", 250, `for --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace (hidden)`)
+	if !base.IsTestMode() {
+		_ = transactionsCmd.Flags().MarkHidden("max_traces")
+	}
 	globals.InitGlobals("transactions", transactionsCmd, &transactionsPkg.GetOptions().Globals, capabilities)
 
 	transactionsCmd.SetUsageTemplate(UsageWithNotes(notesTransactions))

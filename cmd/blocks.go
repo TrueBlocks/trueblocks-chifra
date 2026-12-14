@@ -14,6 +14,7 @@ import (
 
 	blocksPkg "github.com/TrueBlocks/trueblocks-chifra/v6/internal/blocks"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/caps"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
 	outputHelpers "github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output/helpers"
@@ -79,6 +80,10 @@ One of [ from | to | reward ]`)
 	blocksCmd.Flags().BoolVarP(&blocksPkg.GetOptions().Count, "count", "U", false, `display only the count of appearances for --addrs or --uniq`)
 	blocksCmd.Flags().BoolVarP(&blocksPkg.GetOptions().CacheTxs, "cache_txs", "X", false, `force a write of the block's transactions to the cache (slow)`)
 	blocksCmd.Flags().BoolVarP(&blocksPkg.GetOptions().CacheTraces, "cache_traces", "R", false, `force a write of the block's traces to the cache (slower)`)
+	blocksCmd.Flags().Uint64VarP(&blocksPkg.GetOptions().MaxTraces, "max_traces", "", 250, `for --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace (hidden)`)
+	if !base.IsTestMode() {
+		_ = blocksCmd.Flags().MarkHidden("max_traces")
+	}
 	globals.InitGlobals("blocks", blocksCmd, &blocksPkg.GetOptions().Globals, capabilities)
 
 	blocksCmd.SetUsageTemplate(UsageWithNotes(notesBlocks))

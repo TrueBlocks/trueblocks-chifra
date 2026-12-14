@@ -64,6 +64,9 @@ func (opts *TransactionsOptions) HandleShow(rCtx *output.RenderCtx) (err error) 
 						return fmt.Errorf("transaction at %s has no logs", app.Orig())
 
 					} else {
+						if opts.Traces && types.IsDdosTransaction(chain, tx, opts.MaxTraces) {
+							tx.Traces = []types.Trace{types.NewDdosTrace(tx)}
+						}
 						if opts.Articulate && tx.ArticulatedTx == nil {
 							if err = abiCache.ArticulateTransaction(tx); err != nil {
 								errorChan <- err // continue even with an error

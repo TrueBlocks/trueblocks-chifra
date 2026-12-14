@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/caps"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/identifiers"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
@@ -43,6 +44,7 @@ type BlocksOptions struct {
 	Count       bool                     `json:"count,omitempty"`       // Display only the count of appearances for --addrs or --uniq
 	CacheTxs    bool                     `json:"cacheTxs,omitempty"`    // Force a write of the block's transactions to the cache (slow)
 	CacheTraces bool                     `json:"cacheTraces,omitempty"` // Force a write of the block's traces to the cache (slower)
+	MaxTraces   uint64                   `json:"maxTraces,omitempty"`   // For --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace
 	Globals     globals.GlobalOptions    `json:"globals,omitempty"`     // The global options
 	Conn        *rpc.Connection          `json:"conn,omitempty"`        // The connection to the RPC server
 	BadFlag     error                    `json:"badFlag,omitempty"`     // An error flag if needed
@@ -50,7 +52,9 @@ type BlocksOptions struct {
 	// EXISTING_CODE
 }
 
-var defaultBlocksOptions = BlocksOptions{}
+var defaultBlocksOptions = BlocksOptions{
+	MaxTraces: 250,
+}
 
 // testLog is used only during testing to export the options for this test case.
 func (opts *BlocksOptions) testLog() {
@@ -68,6 +72,7 @@ func (opts *BlocksOptions) testLog() {
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
 	logger.TestLog(opts.CacheTxs, "CacheTxs: ", opts.CacheTxs)
 	logger.TestLog(opts.CacheTraces, "CacheTraces: ", opts.CacheTraces)
+	logger.TestLog(opts.MaxTraces != 250, "MaxTraces: ", opts.MaxTraces)
 	opts.Conn.TestLog()
 	opts.Globals.TestLog()
 }
@@ -91,6 +96,7 @@ func BlocksFinishParseInternal(w io.Writer, values url.Values) *BlocksOptions {
 	copy := defaultBlocksOptions
 	copy.Globals.Caps = getCaps()
 	opts := &copy
+	opts.MaxTraces = 250
 	for key, value := range values {
 		switch key {
 		case "blocks":
@@ -130,6 +136,8 @@ func BlocksFinishParseInternal(w io.Writer, values url.Values) *BlocksOptions {
 			opts.CacheTxs = true
 		case "cacheTraces":
 			opts.CacheTraces = true
+		case "maxTraces":
+			opts.MaxTraces = base.MustParseUint64(value[0])
 		default:
 			if !copy.Globals.Caps.HasKey(key) {
 				err := validate.Usage("Invalid key ({0}) in {1} route.", key, "blocks")
@@ -208,6 +216,7 @@ func ResetOptions(testMode bool) {
 	opts.Globals.Caps = getCaps()
 	// EXISTING_CODE
 	// EXISTING_CODE
+	opts.MaxTraces = 250
 	defaultBlocksOptions = opts
 }
 

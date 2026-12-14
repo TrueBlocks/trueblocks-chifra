@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/caps"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/identifiers"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
@@ -38,6 +39,7 @@ type TransactionsOptions struct {
 	Emitter        []string                 `json:"emitter,omitempty"`        // For the --logs option only, filter logs to show only those logs emitted by the given address(es)
 	Topic          []string                 `json:"topic,omitempty"`          // For the --logs option only, filter logs to show only those with this topic(s)
 	CacheTraces    bool                     `json:"cacheTraces,omitempty"`    // Force the transaction's traces into the cache
+	MaxTraces      uint64                   `json:"maxTraces,omitempty"`      // For --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace
 	Globals        globals.GlobalOptions    `json:"globals,omitempty"`        // The global options
 	Conn           *rpc.Connection          `json:"conn,omitempty"`           // The connection to the RPC server
 	BadFlag        error                    `json:"badFlag,omitempty"`        // An error flag if needed
@@ -45,7 +47,9 @@ type TransactionsOptions struct {
 	// EXISTING_CODE
 }
 
-var defaultTransactionsOptions = TransactionsOptions{}
+var defaultTransactionsOptions = TransactionsOptions{
+	MaxTraces: 250,
+}
 
 // testLog is used only during testing to export the options for this test case.
 func (opts *TransactionsOptions) testLog() {
@@ -58,6 +62,7 @@ func (opts *TransactionsOptions) testLog() {
 	logger.TestLog(len(opts.Emitter) > 0, "Emitter: ", opts.Emitter)
 	logger.TestLog(len(opts.Topic) > 0, "Topic: ", opts.Topic)
 	logger.TestLog(opts.CacheTraces, "CacheTraces: ", opts.CacheTraces)
+	logger.TestLog(opts.MaxTraces != 250, "MaxTraces: ", opts.MaxTraces)
 	opts.Conn.TestLog()
 	opts.Globals.TestLog()
 }
@@ -81,6 +86,7 @@ func TransactionsFinishParseInternal(w io.Writer, values url.Values) *Transactio
 	copy := defaultTransactionsOptions
 	copy.Globals.Caps = getCaps()
 	opts := &copy
+	opts.MaxTraces = 250
 	for key, value := range values {
 		switch key {
 		case "transactions":
@@ -110,6 +116,8 @@ func TransactionsFinishParseInternal(w io.Writer, values url.Values) *Transactio
 			}
 		case "cacheTraces":
 			opts.CacheTraces = true
+		case "maxTraces":
+			opts.MaxTraces = base.MustParseUint64(value[0])
 		default:
 			if !copy.Globals.Caps.HasKey(key) {
 				err := validate.Usage("Invalid key ({0}) in {1} route.", key, "transactions")
@@ -185,6 +193,7 @@ func ResetOptions(testMode bool) {
 	opts.Globals.Caps = getCaps()
 	// EXISTING_CODE
 	// EXISTING_CODE
+	opts.MaxTraces = 250
 	defaultTransactionsOptions = opts
 }
 
