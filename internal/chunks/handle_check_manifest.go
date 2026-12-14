@@ -17,33 +17,40 @@ import (
 type CompareState struct {
 	arrayA   []string
 	arrayB   []string
-	msg      string
+	nameA    string // the name of arrayA in messages, such as "disc files"
+	nameB    string
 	fail     int
 	testMode bool
 	details  bool
-	// msgB     string
-	// failB    int
 }
+
+// maxListed is how many messages a report lists before it only counts the rest (unless verbose).
+const maxListed = 4
 
 // CheckManifest takes two arrays (either onDisc vs. LocalManifest, onDisc vs. RemoteManifest,
 // or LocalManifest vs. RemoteManifest) and compares them for equality. If everything is up
 // to date, all three arrays should be identical. Only the block ranges are in the arrays.
+// The report's Reason names the arrays in order ("Disc files to cached manifest").
 func (opts *ChunksOptions) CheckManifest(arrayA, arrayB []string, report *types.ReportCheck) error {
+	parts := strings.Split(report.Reason, " to ")
 	comp := CompareState{
 		testMode: opts.Globals.TestMode,
 		details:  opts.Globals.Verbose,
-		msg:      "%s: The chunk is in the %s array but not the %s array%s",
 		fail:     3,
 		arrayA:   arrayA,
 		arrayB:   arrayB,
+		nameA:    strings.ToLower(parts[0]),
+		nameB:    strings.ToLower(parts[1]),
 	}
 
 	if err := comp.checkArrays(report); err != nil {
 		return err
 	}
 
+	// The arrays and their names swap together, so each message names the array the
+	// chunk is in first.
 	comp.arrayA, comp.arrayB = comp.arrayB, comp.arrayA
-	comp.msg = "%s: The chunk is in the %s array but not the %s array%s"
+	comp.nameA, comp.nameB = comp.nameB, comp.nameA
 	comp.fail = 4
 
 	return comp.checkArrays(report)
@@ -74,26 +81,33 @@ func (comp *CompareState) checkArrays(report *types.ReportCheck) error {
 		theMap[item] = true
 	}
 
-	parts := strings.Split(report.Reason, " to ")
+	// Every item of arrayB that arrayA lacks fails: it is in arrayB but not in arrayA.
+	nUnlisted := 0
 	for testId, item := range comp.arrayB {
-		if testId > len(comp.arrayA)-1 {
-			continue
-		}
-		if !comp.testMode {
+		if comp.testMode {
+			if testId > len(comp.arrayA)-1 {
+				continue
+			}
+		} else {
 			testId = -1
 		}
 		report.VisitedCnt++
 		report.CheckedCnt++
 		if !theMap[item] || testId == comp.fail {
-			if len(report.MsgStrings) < 4 || comp.details {
-				parts[0] = strings.ToLower(parts[0])
-				parts[1] = strings.ToLower(parts[1])
-				msg := fmt.Sprintf(comp.msg, item, parts[0], parts[1], marker)
+			if len(report.MsgStrings) < maxListed || comp.details {
+				msg := fmt.Sprintf("%s: The chunk is in the %s array but not the %s array%s", item, comp.nameB, comp.nameA, marker)
 				report.MsgStrings = append(report.MsgStrings, msg)
+			} else {
+				nUnlisted++
 			}
 		} else {
 			report.PassedCnt++
 		}
+	}
+
+	if nUnlisted > 0 {
+		msg := fmt.Sprintf("%d more chunks are in the %s array but not the %s array (--verbose lists them all)", nUnlisted, comp.nameB, comp.nameA)
+		report.MsgStrings = append(report.MsgStrings, msg)
 	}
 
 	return nil

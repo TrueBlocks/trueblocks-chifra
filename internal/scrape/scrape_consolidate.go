@@ -58,6 +58,11 @@ func (bm *BlazeManager) Consolidate(ctx context.Context, blocks []base.Blknum) e
 
 	// consolidate writes the chunk chunkRange holds and starts the next one after it.
 	consolidate := func(isSnap bool) error {
+		// Refuse a chunk that leaves a gap after (or overlaps) the last chunk on disc. This
+		// stops the scraper, and the deferred restore puts the stage back as it was.
+		if err := chunkFollows(finalizedRanges(chain), chunkRange); err != nil {
+			return NewCriticalError(err)
+		}
 		chunkPath := filepath.Join(config.PathToIndex(chain), "finalized", chunkRange.String()+".bin")
 		publisher := base.ZeroAddr
 		var chunk index.Chunk
@@ -195,6 +200,19 @@ func (bm *BlazeManager) Consolidate(ctx context.Context, blocks []base.Blknum) e
 // whether a chunk holding nApps appearances ends before a block with thisCount appearances.
 func cutBefore(nApps, thisCount, perChunk int) bool {
 	return nApps >= perChunk && thisCount > 0
+}
+
+// chunkFollows returns an error unless rng starts the block after the last of the finalized
+// chunks (sorted by first block). With no finalized chunks there is nothing to follow.
+func chunkFollows(finalized []ranges.FileRange, rng ranges.FileRange) error {
+	if len(finalized) == 0 {
+		return nil
+	}
+	last := finalized[len(finalized)-1]
+	if rng.First != last.Last+1 {
+		return fmt.Errorf("chunk %s does not start the block after the last chunk %s (want first block %d); not writing it", rng, last, last.Last+1)
+	}
+	return nil
 }
 
 // AsciiFileToAppearanceMap reads the appearances from the stage file and returns them as a map
