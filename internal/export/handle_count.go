@@ -15,6 +15,10 @@ import (
 )
 
 func (opts *ExportOptions) HandleCount(rCtx *output.RenderCtx, monitorArray []monitor.Monitor) error {
+	if opts.Neighbors {
+		return opts.HandleNeighbors(rCtx, monitorArray) // counts neighbors, not appearances
+	}
+
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
 		if opts.Globals.Verbose {
 			for i := 0; i < len(monitorArray); i++ {
@@ -24,11 +28,17 @@ func (opts *ExportOptions) HandleCount(rCtx *output.RenderCtx, monitorArray []mo
 		}
 
 		testMode := opts.Globals.TestMode
+		// A monitor file may hold appearances past the test limit if the address was ever used outside
+		// test mode, so in test mode count only up to the limit, as freshening does.
+		lastBlock := opts.LastBlock
+		if testMode {
+			lastBlock = min(lastBlock, monitor.MaxTestingBlock())
+		}
 		filter := types.NewFilter(
 			opts.Reversed,
 			opts.Reverted,
 			opts.Fourbytes,
-			ranges.BlockRange{First: opts.FirstBlock, Last: opts.LastBlock},
+			ranges.BlockRange{First: opts.FirstBlock, Last: lastBlock},
 			ranges.RecordRange{First: opts.FirstRecord, Last: opts.GetMax()},
 		)
 

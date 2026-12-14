@@ -35,7 +35,7 @@ func (opts *ChunksOptions) HandleTag(rCtx *output.RenderCtx, blockNums []base.Bl
 	}
 
 	if !opts.DryRun {
-		_ = file.CleanFolder(chain, config.PathToIndex(chain), []string{"ripe", "unripe", "maps", "staging"})
+		_ = file.CleanFolder(chain, config.PathToIndex(chain), []string{"ripe", "unripe", "staging"})
 	}
 
 	userHitCtrlC := false

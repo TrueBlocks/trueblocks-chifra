@@ -21,8 +21,6 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
-// TODO: We need to make sure, when we truncate, that we truncate the corresponding maps files as well.
-
 func (opts *ChunksOptions) HandleTruncate(rCtx *output.RenderCtx, blockNums []base.Blknum) error {
 	chain := opts.Globals.Chain
 	if opts.Globals.TestMode && !opts.DryRun {
@@ -36,7 +34,7 @@ func (opts *ChunksOptions) HandleTruncate(rCtx *output.RenderCtx, blockNums []ba
 	}
 
 	if !opts.DryRun {
-		_ = file.CleanFolder(chain, config.PathToIndex(chain), []string{"ripe", "unripe", "maps", "staging"})
+		_ = file.CleanFolder(chain, config.PathToIndex(chain), []string{"ripe", "unripe", "staging"})
 	}
 
 	showProgress := opts.Globals.ShowProgressNotTesting()
@@ -81,6 +79,10 @@ func (opts *ChunksOptions) HandleTruncate(rCtx *output.RenderCtx, blockNums []ba
 					logger.Info("DRY RUN: Would remove chunk range:", rng.String())
 				} else {
 					if err = manifest.RemoveChunk(chain, opts.PublisherAddr, index.ToBloomPath(path), index.ToIndexPath(path)); err != nil {
+						return false, err
+					}
+					// the reverse chunk (same name, in the cache) goes with its chunk
+					if err = os.Remove(index.ToReversePath(chain, path)); err != nil && !os.IsNotExist(err) {
 						return false, err
 					}
 					bar.Prefix = fmt.Sprintf("Removing %s     ", rng)

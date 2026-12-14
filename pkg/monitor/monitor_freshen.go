@@ -56,7 +56,8 @@ func NewUpdater(chain string, testMode, skipFreshen bool, addrs []string) Monito
 // TB_MAX_TESTING_BLOCK says otherwise (one test can raise or lower it in its .env file).
 const defaultMaxTestingBlock = 17000000
 
-func maxTestingBlock() base.Blknum {
+// MaxTestingBlock returns the last block test mode looks at.
+func MaxTestingBlock() base.Blknum {
 	if val := os.Getenv("TB_MAX_TESTING_BLOCK"); len(val) > 0 {
 		return base.MustParseBlknum(val)
 	}
@@ -147,7 +148,7 @@ func (updater *MonitorUpdate) FreshenMonitors(monitorArray *[]Monitor) (bool, er
 	var wg sync.WaitGroup
 	resultChannel := make(chan []index.AppearanceResult, len(files))
 
-	lastTestingBlock := maxTestingBlock()
+	lastTestingBlock := MaxTestingBlock()
 	taskCount := 0
 	for _, info := range files {
 		if canceled {

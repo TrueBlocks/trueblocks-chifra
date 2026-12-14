@@ -60,13 +60,12 @@ func (opts *StatusOptions) HandleModes(rCtx *output.RenderCtx) error {
 						walk.Index_Ripe:    true,
 						walk.Index_Staging: true,
 						walk.Index_Unripe:  true,
-						walk.Index_Maps:    true,
 					}
 					return m[cT]
 				}
 				if testMode && isIndex(cT) && (cT != walk.Index_Bloom && cT != walk.Index_Final) {
 					continue
-				} else if testMode && cT == walk.Cache_Results {
+				} else if testMode && (cT == walk.Cache_Results || cT == walk.Cache_Reverse) {
 					continue
 				}
 

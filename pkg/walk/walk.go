@@ -38,13 +38,13 @@ const (
 	Cache_Traces
 	Cache_Transactions
 	Cache_Withdrawals
+	Cache_Reverse
 
 	Index_Bloom
 	Index_Final
 	Index_Ripe
 	Index_Staging
 	Index_Unripe
-	Index_Maps
 
 	Config
 	Regular
@@ -68,12 +68,12 @@ var cacheTypeToName = map[CacheType]string{
 	Cache_Traces:       "traces",
 	Cache_Transactions: "transactions",
 	Cache_Withdrawals:  "withdrawals",
+	Cache_Reverse:      "reverse",
 	Index_Bloom:        "bloom",
 	Index_Final:        "index",
 	Index_Ripe:         "ripe",
 	Index_Staging:      "staging",
 	Index_Unripe:       "unripe",
-	Index_Maps:         "neighbors",
 	Config:             "config",
 	Regular:            "regular",
 }
@@ -97,12 +97,12 @@ var CacheTypeToFolder = map[CacheType]string{
 	Cache_Traces:       "traces",
 	Cache_Transactions: "transactions",
 	Cache_Withdrawals:  "withdrawals",
+	Cache_Reverse:      "reverse",
 	Index_Bloom:        "blooms",
 	Index_Final:        "finalized",
 	Index_Ripe:         "ripe",
 	Index_Staging:      "staging",
 	Index_Unripe:       "unripe",
-	Index_Maps:         "maps",
 	Config:             "config",
 	Regular:            "regular",
 }
@@ -125,12 +125,12 @@ var CacheTypeToExt = map[CacheType]string{
 	Cache_Traces:       "bin",
 	Cache_Transactions: "bin",
 	Cache_Withdrawals:  "bin",
+	Cache_Reverse:      "bin",
 	Index_Bloom:        "bloom",
 	Index_Final:        "bin",
 	Index_Ripe:         "txt",
 	Index_Staging:      "txt",
 	Index_Unripe:       "txt",
-	Index_Maps:         "bin",
 	Config:             "toml",
 	Regular:            "",
 }
@@ -156,6 +156,8 @@ func GetRootPathFromCacheType(chain string, cacheType CacheType) string {
 	case Cache_Names:
 		fallthrough
 	case Cache_Tmp:
+		fallthrough
+	case Cache_Reverse:
 		return filepath.Join(config.PathToCache(chain), CacheTypeToFolder[cacheType])
 
 	case Cache_Abis:
@@ -194,8 +196,6 @@ func GetRootPathFromCacheType(chain string, cacheType CacheType) string {
 	case Index_Staging:
 		fallthrough
 	case Index_Unripe:
-		fallthrough
-	case Index_Maps:
 		return filepath.Join(config.PathToIndex(chain), CacheTypeToFolder[cacheType])
 	case Config:
 		return config.PathToRootConfig()
@@ -309,8 +309,8 @@ func CacheTypesFromStringSlice(strs []string) []CacheType {
 				types = append(types, Index_Staging)
 			case "unripe":
 				types = append(types, Index_Unripe)
-			case "maps":
-				types = append(types, Index_Maps)
+			case "reverse":
+				types = append(types, Cache_Reverse)
 			case "some":
 				types = append(types, Index_Final)
 				types = append(types, Cache_Monitors)
@@ -360,8 +360,20 @@ func GetCacheItem(chain string, testMode bool, cT CacheType, cacheInfo *CacheFil
 	display = filepath.Clean(strings.ReplaceAll(display, config.PathToIndex(chain)+"/", "./"))
 
 	switch cT {
-	case Index_Maps:
-		fallthrough
+	case Cache_Reverse:
+		if testMode {
+			display = strings.Replace(cacheInfo.Path, config.PathToCache(chain)+"/", "$cachePath/", 1)
+		}
+		return map[string]any{
+			"fileDate":    date,
+			"filename":    display,
+			"firstApp":    cacheInfo.FileRange.First,
+			"firstTs":     cacheInfo.TsRange.First,
+			"itemType":    WalkCacheName(cT) + "Item",
+			"latestApp":   cacheInfo.FileRange.Last,
+			"latestTs":    cacheInfo.TsRange.Last,
+			"sizeInBytes": size,
+		}, nil
 	case Index_Bloom:
 		fallthrough
 	case Index_Final:

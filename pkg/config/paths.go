@@ -114,7 +114,14 @@ func EstablishCachePaths(cachePath string) {
 // EstablishIndexPaths sets up the index path and subfolders. It only returns if it succeeds.
 func EstablishIndexPaths(indexPath string) {
 	folders := []string{
-		"blooms", "finalized", "maps", "ripe", "staging", "unripe",
+		"blooms", "finalized", "ripe", "staging", "unripe",
+	}
+
+	// The old C++ code kept neighbor maps in the index folder. They are replaced by reverse chunks
+	// in the cache, so remove the old folder and anything in it.
+	legacyMaps := filepath.Join(indexPath, "maps")
+	if _, err := os.Stat(legacyMaps); err == nil {
+		_ = os.RemoveAll(legacyMaps)
 	}
 
 	_, err := os.Stat(filepath.Join(indexPath, folders[len(folders)-1]))

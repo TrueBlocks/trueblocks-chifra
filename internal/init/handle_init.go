@@ -37,7 +37,7 @@ func (opts *InitOptions) HandleInit(rCtx *output.RenderCtx) error {
 	// TODO: BOGUS - IF THE SCRAPER IS RUNNING, THIS WILL CAUSE PROBLEMS
 	// Make sure that the temporary scraper folders are empty, so that, when the
 	// scraper starts, it starts on the correct block.
-	cleanList := []string{"ripe", "unripe", "maps", "staging"}
+	cleanList := []string{"ripe", "unripe", "staging"}
 	isHeadless := os.Getenv("TB_SCRAPE_HEADLESS") == "true"
 	if isHeadless {
 		cleanList = []string{"ripe", "unripe"}

@@ -323,7 +323,7 @@ func (s *Status) GetCaches(chain string, testMode bool, modeTypes []walk.CacheTy
 			walk.Index_Ripe,
 			walk.Index_Staging,
 			walk.Index_Unripe,
-			walk.Index_Maps,
+			walk.Cache_Reverse,
 		}
 	}
 
@@ -375,7 +375,6 @@ func (s *Status) GetCaches(chain string, testMode bool, modeTypes []walk.CacheTy
 					walk.Index_Ripe:    true,
 					walk.Index_Staging: true,
 					walk.Index_Unripe:  true,
-					walk.Index_Maps:    true,
 				}
 				return m[cT]
 			}
@@ -383,7 +382,7 @@ func (s *Status) GetCaches(chain string, testMode bool, modeTypes []walk.CacheTy
 			// Skip certain cache types in test mode
 			if testMode && isIndex(cT) && (cT != walk.Index_Bloom && cT != walk.Index_Final) {
 				continue
-			} else if testMode && cT == walk.Cache_Results {
+			} else if testMode && (cT == walk.Cache_Results || cT == walk.Cache_Reverse) {
 				continue
 			}
 

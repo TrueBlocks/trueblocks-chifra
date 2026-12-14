@@ -66,8 +66,8 @@ func (opts *ExportOptions) validateExport() error {
 	}
 
 	if opts.Count {
-		if opts.Logs || opts.Traces || opts.Neighbors {
-			return validate.Usage("The {0} option is not available{1}.", "--count", " with --logs, --traces, or --neighbors")
+		if opts.Logs || opts.Traces {
+			return validate.Usage("The {0} option is not available{1}.", "--count", " with --logs or --traces")
 		}
 	}
 

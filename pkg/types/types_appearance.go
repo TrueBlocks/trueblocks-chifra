@@ -134,7 +134,9 @@ func (s *Appearance) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 		} else if p.Format != "json" {
 			model["traceIndex"] = ""
 		}
-		model["reason"] = s.Reason
+		if s.Reason != "" || p.Format != "json" {
+			model["reason"] = s.Reason
+		}
 		if p.Verbose {
 			model["timestamp"] = s.Timestamp
 		}
@@ -151,7 +153,9 @@ func (s *Appearance) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 			} else if p.Format != "json" {
 				model["traceIndex"] = ""
 			}
-			model["reason"] = s.Reason
+			if s.Reason != "" || p.Format != "json" {
+				model["reason"] = s.Reason
+			}
 			model["timestamp"] = s.Timestamp
 		}
 	}
