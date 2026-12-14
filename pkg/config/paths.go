@@ -117,13 +117,6 @@ func EstablishIndexPaths(indexPath string) {
 		"blooms", "finalized", "ripe", "staging", "unripe",
 	}
 
-	// The old C++ code kept neighbor maps in the index folder. They are replaced by reverse chunks
-	// in the cache, so remove the old folder and anything in it.
-	legacyMaps := filepath.Join(indexPath, "maps")
-	if _, err := os.Stat(legacyMaps); err == nil {
-		_ = os.RemoveAll(legacyMaps)
-	}
-
 	_, err := os.Stat(filepath.Join(indexPath, folders[len(folders)-1]))
 	if err == nil {
 		// If the last path already exists, assume we've been here before
