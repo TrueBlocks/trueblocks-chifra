@@ -76,6 +76,7 @@ func init() {
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Approvals, "approvals", "O", false, `export all token approval transactions for the given address`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Traces, "traces", "t", false, `export traces instead of transactional data`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Neighbors, "neighbors", "n", false, `export the neighbors of the given address`)
+	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Summary, "summary", "", false, `for --neighbors (which it implies), count how often each neighbor appears instead of listing them (add --verbose to count by role)`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Statements, "statements", "A", false, `export only statements`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Transfers, "transfers", "X", false, `export only eth or token transfers`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Assets, "assets", "s", false, `list all assets (with names) that appear in any transfer`)

@@ -85,3 +85,14 @@ func TestLabelNeighborsMadeUpTransactions(t *testing.T) {
 		}
 	}
 }
+
+func TestSummaryRole(t *testing.T) {
+	for in, want := range map[string]string{
+		"from": "from", "to": "to", "trace": "trace", "miner": "miner",
+		"log_0_generator": "log_generator", "log_12_topic_2": "log_topic_2", "log_3_data": "log_data", "log_1_topic_0": "log_topic_0",
+	} {
+		if got := summaryRole(in); got != want {
+			t.Errorf("%s: got %q, want %q", in, got, want)
+		}
+	}
+}

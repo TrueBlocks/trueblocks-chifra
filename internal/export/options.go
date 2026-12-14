@@ -37,6 +37,7 @@ type ExportOptions struct {
 	Approvals   bool                  `json:"approvals,omitempty"`   // Export all token approval transactions for the given address
 	Traces      bool                  `json:"traces,omitempty"`      // Export traces instead of transactional data
 	Neighbors   bool                  `json:"neighbors,omitempty"`   // Export the neighbors of the given address
+	Summary     bool                  `json:"summary,omitempty"`     // For --neighbors (which it implies), count how often each neighbor appears instead of listing them (add --verbose to count by role)
 	Statements  bool                  `json:"statements,omitempty"`  // Export only statements
 	Transfers   bool                  `json:"transfers,omitempty"`   // Export only eth or token transfers
 	Assets      bool                  `json:"assets,omitempty"`      // List all assets (with names) that appear in any transfer
@@ -84,6 +85,7 @@ func (opts *ExportOptions) testLog() {
 	logger.TestLog(opts.Approvals, "Approvals: ", opts.Approvals)
 	logger.TestLog(opts.Traces, "Traces: ", opts.Traces)
 	logger.TestLog(opts.Neighbors, "Neighbors: ", opts.Neighbors)
+	logger.TestLog(opts.Summary, "Summary: ", opts.Summary)
 	logger.TestLog(opts.Statements, "Statements: ", opts.Statements)
 	logger.TestLog(opts.Transfers, "Transfers: ", opts.Transfers)
 	logger.TestLog(opts.Assets, "Assets: ", opts.Assets)
@@ -162,6 +164,8 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 			opts.Traces = true
 		case "neighbors":
 			opts.Neighbors = true
+		case "summary":
+			opts.Summary = true
 		case "statements":
 			opts.Statements = true
 		case "transfers":

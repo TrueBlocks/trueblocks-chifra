@@ -45,6 +45,11 @@ func (opts *ExportOptions) validateExport() error {
 		opts.MaxRecords = 250
 	}
 
+	// --summary summarizes the neighbors, so it implies --neighbors (and needs the same license)
+	if opts.Summary {
+		opts.Neighbors = true
+	}
+
 	key := config.GetKey("trueblocks").License
 	if opts.Neighbors && !strings.Contains(key, "+neighbors") {
 		return validate.Usage("The {0} option requires a license key. Please contact us in our discord.", "--neighbors")

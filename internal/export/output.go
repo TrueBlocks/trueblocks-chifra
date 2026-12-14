@@ -76,6 +76,8 @@ func (opts *ExportOptions) ExportInternal(rCtx *output.RenderCtx) error {
 		err = opts.HandleAssets(rCtx, monitorArray)
 	} else if opts.Balances {
 		err = opts.HandleBalances(rCtx, monitorArray)
+	} else if opts.Summary {
+		err = opts.HandleSummary(rCtx, monitorArray)
 	} else if opts.Neighbors {
 		err = opts.HandleNeighbors(rCtx, monitorArray)
 	} else if opts.Statements {
