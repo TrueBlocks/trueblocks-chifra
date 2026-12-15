@@ -55,8 +55,11 @@ func (opts *ExportOptions) validateExport() error {
 		return validate.Usage("The {0} option requires a license key. Please contact us in our discord.", "--neighbors")
 	}
 
-	if opts.Accounting && !opts.IsAccounting() {
-		opts.Statements = true
+	if opts.Accounting {
+		logger.Warn("The --accounting option is deprecated. Please use --statements instead.")
+		if !opts.IsAccounting() {
+			opts.Statements = true
+		}
 	}
 
 	if which, tooMany := opts.tooMany(); tooMany {
@@ -166,7 +169,7 @@ func (opts *ExportOptions) validateExport() error {
 
 	if opts.IsAccounting() {
 		if len(opts.Addrs) != 1 {
-			return validate.Usage("The {0} options allow only a single address.", "accounting")
+			return validate.Usage("Accounting reconciles one address at a time. Run once per address.")
 		}
 
 		if !opts.Conn.IsNodeArchive() {

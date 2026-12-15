@@ -62,7 +62,7 @@ type ExportOptions struct {
 	NoZero      bool                  `json:"noZero,omitempty"`      // For the --count option only, suppress the display of zero appearance accounts
 	FirstBlock  base.Blknum           `json:"firstBlock,omitempty"`  // First block to process (inclusive)
 	LastBlock   base.Blknum           `json:"lastBlock,omitempty"`   // Last block to process (inclusive)
-	Accounting  bool                  `json:"accounting,omitempty"`  // Deprecated option, you may simply remove it
+	Accounting  bool                  `json:"accounting,omitempty"`  // Deprecated, use --statements instead
 	Globals     globals.GlobalOptions `json:"globals,omitempty"`     // The global options
 	Conn        *rpc.Connection       `json:"conn,omitempty"`        // The connection to the RPC server
 	BadFlag     error                 `json:"badFlag,omitempty"`     // An error flag if needed

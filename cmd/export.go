@@ -105,9 +105,10 @@ One of [ in | out | zero ]`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().NoZero, "no_zero", "z", false, `for the --count option only, suppress the display of zero appearance accounts`)
 	exportCmd.Flags().Uint64VarP((*uint64)(&exportPkg.GetOptions().FirstBlock), "first_block", "F", 0, `first block to process (inclusive)`)
 	exportCmd.Flags().Uint64VarP((*uint64)(&exportPkg.GetOptions().LastBlock), "last_block", "L", 0, `last block to process (inclusive)`)
-	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Accounting, "accounting", "C", false, `deprecated option, you may simply remove it`)
+	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Accounting, "accounting", "C", false, `deprecated, use --statements instead (hidden)`)
 	if !base.IsTestMode() {
 		_ = exportCmd.Flags().MarkHidden("max_traces")
+		_ = exportCmd.Flags().MarkHidden("accounting")
 	}
 	_ = exportCmd.Flags().MarkDeprecated("relevant", "The --relevant option has been deprecated.")
 	globals.InitGlobals("export", exportCmd, &exportPkg.GetOptions().Globals, capabilities)
