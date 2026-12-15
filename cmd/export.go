@@ -41,7 +41,7 @@ const usageExport = `export [flags] <address> [address...] [topics...] [fourbyte
 
 Arguments:
   addrs - one or more addresses (0x...) to export (required)
-  topics - filter by one or more log topics (only for --logs option)
+  topics - filter by one or more log topics (only for --logs and --receipts options)
   fourbytes - filter by one or more fourbytes (only for transactions and trace options)`
 
 const longExport = `Purpose:
@@ -51,7 +51,8 @@ const notesExport = `
 Notes:
   - An address must be either an ENS name or start with '0x' and be forty-two characters long.
   - Articulating the export means turn the EVM's byte data into human-readable text (if possible).
-  - For the --logs option, you may optionally specify one or more --emitter, one or more --topics, or both.
+  - For the --logs option, you may optionally specify one or more --emitter, one or more topics, or both. Topics may be given with --topic or as bare values after the addresses; both are combined.
+  - Logs are always limited to those that mention one of the exported addresses. --emitter and topics narrow them further: a log must come from one of the emitters and contain at least one of the topics in any position.
   - The --logs option is significantly faster if you provide an --emitter or a --topic.
   - Neighbors include every address that appears in any transaction in which the export address also appears.
   - If present, --first_/--last_block are applied, followed by user-supplied filters such as asset or topic, followed by --first_/--max_record if present.
@@ -60,7 +61,8 @@ Notes:
   - If the --reversed option is present, the appearance list is reversed prior to all processing (including filtering).
   - The --decache option will remove all cache items (blocks, transactions, traces, etc.) for the given address(es).
   - The --withdrawals option is only available on certain chains. It is ignored otherwise.
-  - The --traces option requires your RPC to provide trace data. See the README for more information.`
+  - The --traces option requires your RPC to provide trace data. See the README for more information.
+  - The --relevant option is deprecated, there is no replacement.`
 
 func init() {
 	var capabilities caps.Capability // capabilities for chifra export
@@ -89,9 +91,9 @@ func init() {
 	exportCmd.Flags().Uint64VarP(&exportPkg.GetOptions().FirstRecord, "first_record", "c", 0, `the first record to process`)
 	exportCmd.Flags().Uint64VarP(&exportPkg.GetOptions().MaxRecords, "max_records", "e", 250, `the maximum number of records to process`)
 	exportCmd.Flags().Uint64VarP(&exportPkg.GetOptions().MaxTraces, "max_traces", "", 250, `for --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace (hidden)`)
-	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Relevant, "relevant", "N", false, `for log and accounting export only, export only logs relevant to one of the given export addresses`)
-	exportCmd.Flags().StringSliceVarP(&exportPkg.GetOptions().Emitter, "emitter", "m", nil, `for the --logs option only, filter logs to show only those logs emitted by the given address(es)`)
-	exportCmd.Flags().StringSliceVarP(&exportPkg.GetOptions().Topic, "topic", "B", nil, `for the --logs option only, filter logs to show only those with this topic(s)`)
+	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Relevant, "relevant", "N", false, `deprecated, there is no replacement`)
+	exportCmd.Flags().StringSliceVarP(&exportPkg.GetOptions().Emitter, "emitter", "m", nil, `for the --logs and --approvals options only, filter logs to show only those logs emitted by the given address(es)`)
+	exportCmd.Flags().StringSliceVarP(&exportPkg.GetOptions().Topic, "topic", "B", nil, `for the --logs and --receipts options only, filter logs to show only those with this topic(s)`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Nfts, "nfts", "T", false, `for the --logs option only, filter logs to show only nft transfers`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Reverted, "reverted", "V", false, `export only transactions that were reverted`)
 	exportCmd.Flags().StringSliceVarP(&exportPkg.GetOptions().Asset, "asset", "P", nil, `export transfers, balances, or statements only for this asset`)
@@ -107,6 +109,7 @@ One of [ in | out | zero ]`)
 	if !base.IsTestMode() {
 		_ = exportCmd.Flags().MarkHidden("max_traces")
 	}
+	_ = exportCmd.Flags().MarkDeprecated("relevant", "The --relevant option has been deprecated.")
 	globals.InitGlobals("export", exportCmd, &exportPkg.GetOptions().Globals, capabilities)
 
 	exportCmd.SetUsageTemplate(UsageWithNotes(notesExport))

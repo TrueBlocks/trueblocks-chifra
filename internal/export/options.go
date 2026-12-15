@@ -29,7 +29,7 @@ import (
 // ExportOptions provides all command options for the chifra export command.
 type ExportOptions struct {
 	Addrs       []string              `json:"addrs,omitempty"`       // One or more addresses (0x...) to export
-	Topics      []string              `json:"topics,omitempty"`      // Filter by one or more log topics (only for --logs option)
+	Topics      []string              `json:"topics,omitempty"`      // Filter by one or more log topics (only for --logs and --receipts options)
 	Fourbytes   []string              `json:"fourbytes,omitempty"`   // Filter by one or more fourbytes (only for transactions and trace options)
 	Appearances bool                  `json:"appearances,omitempty"` // Export a list of appearances
 	Receipts    bool                  `json:"receipts,omitempty"`    // Export receipts instead of transactional data
@@ -49,9 +49,9 @@ type ExportOptions struct {
 	FirstRecord uint64                `json:"firstRecord,omitempty"` // The first record to process
 	MaxRecords  uint64                `json:"maxRecords,omitempty"`  // The maximum number of records to process
 	MaxTraces   uint64                `json:"maxTraces,omitempty"`   // For --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace
-	Relevant    bool                  `json:"relevant,omitempty"`    // For log and accounting export only, export only logs relevant to one of the given export addresses
-	Emitter     []string              `json:"emitter,omitempty"`     // For the --logs option only, filter logs to show only those logs emitted by the given address(es)
-	Topic       []string              `json:"topic,omitempty"`       // For the --logs option only, filter logs to show only those with this topic(s)
+	Relevant    bool                  `json:"relevant,omitempty"`    // Deprecated, there is no replacement
+	Emitter     []string              `json:"emitter,omitempty"`     // For the --logs and --approvals options only, filter logs to show only those logs emitted by the given address(es)
+	Topic       []string              `json:"topic,omitempty"`       // For the --logs and --receipts options only, filter logs to show only those with this topic(s)
 	Nfts        bool                  `json:"nfts,omitempty"`        // For the --logs option only, filter logs to show only nft transfers
 	Reverted    bool                  `json:"reverted,omitempty"`    // Export only transactions that were reverted
 	Asset       []string              `json:"asset,omitempty"`       // Export transfers, balances, or statements only for this asset
@@ -99,7 +99,6 @@ func (opts *ExportOptions) testLog() {
 	logger.TestLog(opts.FirstRecord != 0, "FirstRecord: ", opts.FirstRecord)
 	logger.TestLog(opts.MaxRecords != 250, "MaxRecords: ", opts.MaxRecords)
 	logger.TestLog(opts.MaxTraces != 250, "MaxTraces: ", opts.MaxTraces)
-	logger.TestLog(opts.Relevant, "Relevant: ", opts.Relevant)
 	logger.TestLog(len(opts.Emitter) > 0, "Emitter: ", opts.Emitter)
 	logger.TestLog(len(opts.Topic) > 0, "Topic: ", opts.Topic)
 	logger.TestLog(opts.Nfts, "Nfts: ", opts.Nfts)
@@ -245,7 +244,6 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 		addrs := []string{}
 		for _, addr := range opts.Addrs {
 			if validate.IsValidTopic(addr) {
-				opts.Topic = append(opts.Topic, addr)
 				opts.Topics = append(opts.Topics, addr)
 			} else if validate.IsValidFourByte(addr) {
 				opts.Fourbytes = append(opts.Fourbytes, addr)
@@ -256,6 +254,19 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 		opts.Addrs = addrs
 	}
 	// EXISTING_CODE
+	for _, v := range opts.Topics { // alias
+		found := false
+		for _, t := range opts.Topic {
+			if t == v {
+				found = true
+				break
+			}
+		}
+		if !found {
+			opts.Topic = append(opts.Topic, v)
+		}
+	}
+	opts.Topics = nil
 	opts.Addrs, _ = opts.Conn.GetEnsAddresses(opts.Addrs)
 	opts.Emitter, _ = opts.Conn.GetEnsAddresses(opts.Emitter)
 	opts.Asset, _ = opts.Conn.GetEnsAddresses(opts.Asset)
@@ -285,7 +296,6 @@ func exportFinishParse(args []string) *ExportOptions {
 	// EXISTING_CODE
 	for _, arg := range args {
 		if validate.IsValidTopic(arg) {
-			opts.Topic = append(opts.Topic, arg)
 			opts.Topics = append(opts.Topics, arg)
 		} else if validate.IsValidFourByte(arg) {
 			opts.Fourbytes = append(opts.Fourbytes, arg)
@@ -294,6 +304,19 @@ func exportFinishParse(args []string) *ExportOptions {
 		}
 	}
 	// EXISTING_CODE
+	for _, v := range opts.Topics { // alias
+		found := false
+		for _, t := range opts.Topic {
+			if t == v {
+				found = true
+				break
+			}
+		}
+		if !found {
+			opts.Topic = append(opts.Topic, v)
+		}
+	}
+	opts.Topics = nil
 	opts.Addrs, _ = opts.Conn.GetEnsAddresses(opts.Addrs)
 	opts.Emitter, _ = opts.Conn.GetEnsAddresses(opts.Emitter)
 	opts.Asset, _ = opts.Conn.GetEnsAddresses(opts.Asset)

@@ -118,7 +118,7 @@ func (opts *ExportOptions) validateExport() error {
 		}
 	}
 
-	if opts.Approvals && (len(opts.Fourbytes) > 0 || len(opts.Topic) > 0 || len(opts.Topics) > 0) {
+	if opts.Approvals && (len(opts.Fourbytes) > 0 || len(opts.Topic) > 0) {
 		return validate.Usage("The {0} option is not permitted with {1}.", "--approvals", "four bytes or topics")
 	}
 
@@ -128,32 +128,22 @@ func (opts *ExportOptions) validateExport() error {
 				return validate.Usage("Invalid emitter: {0}", e)
 			}
 		}
-		for _, t := range opts.Topics { // not sure why there's two of them!
-			if !validate.IsValidHash(t) {
-				return validate.Usage("Invalid topic: {0}", t)
-			}
-		}
-		for _, t := range opts.Topic {
-			if !validate.IsValidHash(t) {
-				return validate.Usage("Invalid topic: {0}", t)
-			}
-		}
 
 	} else {
 		if opts.Nfts {
 			return validate.Usage("The {0} option is only available with the {1} option.", "--nfts", "--logs")
 		}
 		if len(opts.Emitter) > 0 {
-			return validate.Usage("The {0} option is only available with the {1} option.", "--emitter", "--logs")
+			return validate.Usage("The {0} option is only available with the {1} options.", "--emitter", "--logs or --approvals")
 		}
-		if !opts.Receipts && len(opts.Topics) > 0 {
-			return validate.Usage("You may only provide topics with the {0} option.", "--logs")
+		if !opts.Receipts && len(opts.Topic) > 0 {
+			return validate.Usage("Topics are only available with the {0} or {1} options.", "--logs", "--receipts")
 		}
-		if len(opts.Topic) > 0 {
-			return validate.Usage("The {0} option is only available with the {1} option.", "--topic", "--logs")
-		}
-		if opts.Relevant {
-			return validate.Usage("The {0} option is only available with the {1} option.", "--relevant", "--logs")
+	}
+
+	for _, t := range opts.Topic {
+		if !validate.IsValidHash(t) {
+			return validate.Usage("Invalid topic: {0}", t)
 		}
 	}
 
