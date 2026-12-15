@@ -64,7 +64,8 @@ Notes:
   - The --traces option requires your RPC to provide trace data. See the README for more information.
   - The accounting options (--statements, --transfers, --assets) require one address and an archive node, and may be combined with --traces but not with each other.
   - The accounting options do not support --first_record or --reversed. On chains other than mainnet, spot prices are reported as 1.00.
-  - The --relevant option is deprecated, there is no replacement.`
+  - The --relevant option is deprecated, there is no replacement.
+  - The --flow option is deprecated, there is no replacement.`
 
 func init() {
 	var capabilities caps.Capability // capabilities for chifra export
@@ -99,7 +100,7 @@ func init() {
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Nfts, "nfts", "T", false, `for the --logs option only, filter logs to show only nft transfers`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Reverted, "reverted", "V", false, `export only transactions that were reverted`)
 	exportCmd.Flags().StringSliceVarP(&exportPkg.GetOptions().Asset, "asset", "P", nil, `export transfers, balances, or statements only for this asset`)
-	exportCmd.Flags().StringVarP(&exportPkg.GetOptions().Flow, "flow", "f", "", `export transfers, balances, or statements with incoming, outgoing, or zero value
+	exportCmd.Flags().StringVarP(&exportPkg.GetOptions().Flow, "flow", "f", "", `deprecated, there is no replacement
 One of [ in | out | zero ]`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Factory, "factory", "y", false, `for --traces only, report addresses created by (or self-destructed by) the given address(es)`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Unripe, "unripe", "u", false, `export transactions labeled unripe (i.e. less than 28 blocks old)`)
@@ -113,6 +114,7 @@ One of [ in | out | zero ]`)
 		_ = exportCmd.Flags().MarkHidden("accounting")
 	}
 	_ = exportCmd.Flags().MarkDeprecated("relevant", "The --relevant option has been deprecated.")
+	_ = exportCmd.Flags().MarkDeprecated("flow", "The --flow option has been deprecated.")
 	globals.InitGlobals("export", exportCmd, &exportPkg.GetOptions().Globals, capabilities)
 
 	exportCmd.SetUsageTemplate(UsageWithNotes(notesExport))

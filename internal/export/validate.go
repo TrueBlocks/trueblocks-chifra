@@ -186,22 +186,12 @@ func (opts *ExportOptions) validateExport() error {
 			return validate.Usage("Choose only one of {0}, {1}, or {2}.", "--statements", "--transfers", "--assets")
 		}
 
-		if len(opts.Flow) > 0 {
-			if err := validate.ValidateEnum("--flow", opts.Flow, "[in|out|zero]"); err != nil {
-				return err
-			}
-		}
-
 		if opts.FirstRecord != 0 {
 			return validate.Usage("The {0} option is not available with the {1} options.", "--first-record", "accounting")
 		}
 
 		if opts.Reversed {
 			return validate.Usage("The {0} option is not available with the {1} options.", "--reversed", "accounting")
-		}
-	} else {
-		if len(opts.Flow) > 0 {
-			return validate.Usage("The {0} option is only available with the {1} option.", "--flow", "--statements, --transfers, or --asset")
 		}
 	}
 
@@ -280,7 +270,7 @@ func (opts *ExportOptions) tooMany() ([]string, bool) {
 		m[w] = true
 	}
 
-	if len(which) == 2 && (m["--accounting"] || m["--transfers"] || m["--statements"] || m["--assets"]) && m["--traces"] {
+	if len(which) == 2 && (m["--transfers"] || m["--statements"] || m["--assets"]) && m["--traces"] {
 		return []string{}, false
 	}
 

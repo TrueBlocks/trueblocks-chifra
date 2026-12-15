@@ -55,7 +55,7 @@ type ExportOptions struct {
 	Nfts        bool                  `json:"nfts,omitempty"`        // For the --logs option only, filter logs to show only nft transfers
 	Reverted    bool                  `json:"reverted,omitempty"`    // Export only transactions that were reverted
 	Asset       []string              `json:"asset,omitempty"`       // Export transfers, balances, or statements only for this asset
-	Flow        string                `json:"flow,omitempty"`        // Export transfers, balances, or statements with incoming, outgoing, or zero value
+	Flow        string                `json:"flow,omitempty"`        // Deprecated, there is no replacement
 	Factory     bool                  `json:"factory,omitempty"`     // For --traces only, report addresses created by (or self-destructed by) the given address(es)
 	Unripe      bool                  `json:"unripe,omitempty"`      // Export transactions labeled unripe (i.e. less than 28 blocks old)
 	Reversed    bool                  `json:"reversed,omitempty"`    // Produce results in reverse chronological order
@@ -104,7 +104,6 @@ func (opts *ExportOptions) testLog() {
 	logger.TestLog(opts.Nfts, "Nfts: ", opts.Nfts)
 	logger.TestLog(opts.Reverted, "Reverted: ", opts.Reverted)
 	logger.TestLog(len(opts.Asset) > 0, "Asset: ", opts.Asset)
-	logger.TestLog(len(opts.Flow) > 0, "Flow: ", opts.Flow)
 	logger.TestLog(opts.Factory, "Factory: ", opts.Factory)
 	logger.TestLog(opts.Unripe, "Unripe: ", opts.Unripe)
 	logger.TestLog(opts.Reversed, "Reversed: ", opts.Reversed)
