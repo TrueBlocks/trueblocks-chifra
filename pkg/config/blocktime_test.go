@@ -65,28 +65,28 @@ func TestGetBlockTime(t *testing.T) {
 func TestBlockTimeCalculations(t *testing.T) {
 	// Test the calculations that were previously hardcoded
 	tests := []struct {
-		name          string
-		chain         string
-		secondsDiff   float64
-		expectedBlks  uint32
+		name         string
+		chain        string
+		secondsDiff  float64
+		expectedBlks uint32
 	}{
 		{
-			name:          "Ethereum 1 hour",
-			chain:         "mainnet",
-			secondsDiff:   3600,
-			expectedBlks:  300, // 3600 / 12.0 = 300
+			name:         "Ethereum 1 hour",
+			chain:        "mainnet",
+			secondsDiff:  3600,
+			expectedBlks: 300, // 3600 / 12.0 = 300
 		},
 		{
-			name:          "Optimism 1 hour",
-			chain:         "optimism", 
-			secondsDiff:   3600,
-			expectedBlks:  1800, // 3600 / 2.0 = 1800
+			name:         "Optimism 1 hour",
+			chain:        "optimism",
+			secondsDiff:  3600,
+			expectedBlks: 1800, // 3600 / 2.0 = 1800
 		},
 		{
-			name:          "Arbitrum 1 minute",
-			chain:         "arbitrum",
-			secondsDiff:   60,
-			expectedBlks:  240, // 60 / 0.25 = 240
+			name:         "Arbitrum 1 minute",
+			chain:        "arbitrum",
+			secondsDiff:  60,
+			expectedBlks: 240, // 60 / 0.25 = 240
 		},
 	}
 

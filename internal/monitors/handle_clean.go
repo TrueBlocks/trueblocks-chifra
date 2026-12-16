@@ -26,6 +26,11 @@ func (opts *MonitorsOptions) HandleClean(rCtx *output.RenderCtx) error {
 				Address: mon.Address,
 				Staged:  mon.Staged,
 			}
+			unlockMonitors, err := monitor.LockMonitors(chain, []string{mon.Address.Hex()})
+			if err != nil {
+				errorChan <- err
+				return
+			}
 			if testMode {
 				if addr == "0x001d14804b399c6ef80e64576f657660804fec0b" ||
 					addr == "0x0029218e1dab069656bfb8a75947825e7989b987" {
@@ -36,6 +41,7 @@ func (opts *MonitorsOptions) HandleClean(rCtx *output.RenderCtx) error {
 			} else {
 				then, now, err := mon.RemoveDups()
 				if err != nil {
+					unlockMonitors()
 					errorChan <- err
 					return
 				}
@@ -57,6 +63,7 @@ func (opts *MonitorsOptions) HandleClean(rCtx *output.RenderCtx) error {
 				_ = mon.Delete()
 				_, _ = mon.Remove()
 			}
+			unlockMonitors()
 		}
 	}
 

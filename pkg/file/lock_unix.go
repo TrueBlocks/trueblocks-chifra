@@ -42,6 +42,18 @@ func Unlock(file *os.File) error {
 	return changeLock(file, lockConfig)
 }
 
+// LockWait is Lock, but it waits for as long as another process holds the lock instead of
+// failing at once. The kernel drops a process's locks when it exits, so the wait always ends.
+func LockWait(file *os.File) error {
+	lockConfig := &syscall.Flock_t{
+		Type:   syscall.F_WRLCK,
+		Whence: int16(io.SeekStart),
+		Start:  0,
+		Len:    0,
+	}
+	return syscall.FcntlFlock(file.Fd(), syscall.F_SETLKW, lockConfig)
+}
+
 // changeLock is a helper function that sends the syscall to either lock or
 // unlock a file
 func changeLock(file *os.File, lockConfig *syscall.Flock_t) error {

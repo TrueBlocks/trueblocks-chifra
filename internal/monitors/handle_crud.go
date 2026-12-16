@@ -49,6 +49,10 @@ func (opts *MonitorsOptions) HandleCrud(rCtx *output.RenderCtx) error {
 	}
 
 	for _, addr := range opts.Addrs {
+		unlockMonitors, err := monitor.LockMonitors(chain, []string{addr})
+		if err != nil {
+			return err
+		}
 		m, _ := monitor.NewMonitor(chain, base.HexToAddress(addr), false)
 		if opts.Undelete {
 			_ = m.ReadMonitorHeader()
@@ -73,6 +77,7 @@ func (opts *MonitorsOptions) HandleCrud(rCtx *output.RenderCtx) error {
 				}
 			}
 		}
+		unlockMonitors()
 	}
 
 	return nil

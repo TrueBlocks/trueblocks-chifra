@@ -17,3 +17,8 @@ func Unlock(file *os.File) error {
 	// TODO: Don't we need this?
 	return nil
 }
+
+func LockWait(file *os.File) error {
+	// TODO: Don't we need this?
+	return nil
+}

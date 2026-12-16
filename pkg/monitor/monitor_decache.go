@@ -58,6 +58,11 @@ func (mon *Monitor) Decache(conn *rpc.Connection, showProgress bool) (string, er
 
 func (mon *Monitor) RemoveMonitor() string {
 	clear := strings.Repeat(" ", 30)
+	unlockMonitors, err := LockMonitors(mon.Chain, []string{mon.Address.Hex()})
+	if err != nil {
+		return fmt.Sprintf("Monitor for %s was not removed (%s).%s", mon.Address.Hex(), err.Error(), clear)
+	}
+	defer unlockMonitors()
 	mon.Close()
 	mon.Delete()
 	if wasRemoved, err := mon.Remove(); !wasRemoved || err != nil {

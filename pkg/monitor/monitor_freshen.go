@@ -104,6 +104,12 @@ func (updater *MonitorUpdate) FreshenMonitors(monitorArray *[]Monitor) (bool, er
 		defer unlockForAddress(address) // reminder: this defers until the function returns, not this loop
 	}
 
+	unlockMonitors, err := LockMonitors(updater.Chain, updater.Addrs)
+	if err != nil {
+		return false, err
+	}
+	defer unlockMonitors()
+
 	var m sync.Once
 	canceled := false
 	ctx, cancel := context.WithCancel(context.Background())
