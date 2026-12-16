@@ -127,7 +127,18 @@ func (s *{{.ClassOrClassGroup}}) MarshalCache(writer io.Writer) (err error) {
 }
 
 func (s *{{.ClassOrClassGroup}}) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
-	return base.ReadValue(reader, &s.{{.Class}}s, fileVersion)
+	if err = base.ReadValue(reader, &s.{{.Class}}s, fileVersion); err != nil {
+		return err
+	}
+	return s.FinishUnmarshal(fileVersion)
+}
+
+// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
+func (s *{{.ClassOrClassGroup}}) FinishUnmarshal(fileVersion uint64) error {
+	_ = fileVersion
+	// EXISTING_CODE
+	// EXISTING_CODE
+	return nil
 }
 
 {{end}}
@@ -145,18 +156,17 @@ func (s *{{.Class}}) UnmarshalCache(fileVersion uint64, reader io.Reader) (err e
 
 	{{range .Members}}{{.UnmarshalCode}}{{end}}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 {{end}}
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *{{.Class}}) FinishUnmarshal(fileVersion uint64) {
+func (s *{{.Class}}) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // {{.Class}}Calcs holds lazy-loaded calculated fields for {{.Class}}

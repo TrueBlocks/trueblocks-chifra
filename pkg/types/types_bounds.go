@@ -117,11 +117,12 @@ func (s *Bounds) CalcMap(p *ModelProps) map[string]any {
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Bounds) FinishUnmarshal(fileVersion uint64) {
+func (s *Bounds) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // BoundsCalcs holds lazy-loaded calculated fields for Bounds

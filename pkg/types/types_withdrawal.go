@@ -145,7 +145,18 @@ func (s *WithdrawalGroup) MarshalCache(writer io.Writer) (err error) {
 }
 
 func (s *WithdrawalGroup) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
-	return base.ReadValue(reader, &s.Withdrawals, fileVersion)
+	if err = base.ReadValue(reader, &s.Withdrawals, fileVersion); err != nil {
+		return err
+	}
+	return s.FinishUnmarshal(fileVersion)
+}
+
+// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
+func (s *WithdrawalGroup) FinishUnmarshal(fileVersion uint64) error {
+	_ = fileVersion
+	// EXISTING_CODE
+	// EXISTING_CODE
+	return nil
 }
 
 func (s *Withdrawal) MarshalCache(writer io.Writer) (err error) {
@@ -217,17 +228,16 @@ func (s *Withdrawal) UnmarshalCache(fileVersion uint64, reader io.Reader) (err e
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Withdrawal) FinishUnmarshal(fileVersion uint64) {
+func (s *Withdrawal) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // WithdrawalCalcs holds lazy-loaded calculated fields for Withdrawal

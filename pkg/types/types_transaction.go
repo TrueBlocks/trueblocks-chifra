@@ -645,17 +645,21 @@ func (s *Transaction) UnmarshalCache(fileVersion uint64, reader io.Reader) (err 
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Transaction) FinishUnmarshal(fileVersion uint64) {
+func (s *Transaction) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
+	// Withdrawal transactions written by 6.8.0 or earlier carry no value (#4087)
+	vWithdrawalAmt := version.NewVersion("6.8.0")
+	if s.TransactionIndex == WithdrawalAmt && !(fileVersion > vWithdrawalAmt.Uint64()) {
+		return cache.ErrIncompatibleVersion
+	}
 	// EXISTING_CODE
+	return nil
 }
 
 // TransactionCalcs holds lazy-loaded calculated fields for Transaction

@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/cache"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/version"
 )
@@ -64,6 +65,7 @@ type Statement struct {
 	Timestamp           base.Timestamp  `json:"timestamp"`
 	TransactionHash     base.Hash       `json:"transactionHash"`
 	TransactionIndex    base.Txnum      `json:"transactionIndex"`
+	WithdrawalIn        base.Wei        `json:"withdrawalIn,omitempty"`
 	Calcs               *StatementCalcs `json:"calcs,omitempty"`
 	// EXISTING_CODE
 	CorrectionId base.Value   `json:"correctionId"`
@@ -104,7 +106,7 @@ func (s *Statement) Model(chain, format string, verbose bool, extraOpts map[stri
 		"sender", "recipient", "begBal", "amountNet", "endBal", "reconciled",
 		"totalIn", "amountIn", "internalIn", "correctBegBalIn", "correctAmountIn", "correctEndBalIn",
 		"selfDestructIn", "minerBaseRewardIn", "minerNephewRewardIn",
-		"minerTxFeeIn", "minerUncleRewardIn", "prefundIn", "totalOut", "amountOut", "internalOut",
+		"minerTxFeeIn", "minerUncleRewardIn", "prefundIn", "withdrawalIn", "totalOut", "amountOut", "internalOut",
 		"correctBegBalOut", "correctAmountOut", "correctEndBalOut", "selfDestructOut",
 		"gasOut", "blobGasOut", "prevBal", "begBalDiff", "endBalDiff", "endBalCalc", "correctingReasons",
 	}
@@ -114,7 +116,7 @@ func (s *Statement) Model(chain, format string, verbose bool, extraOpts map[stri
 			"totalInEth", "amountInEth", "internalInEth", "selfDestructInEth",
 			"minerBaseRewardInEth", "minerNephewRewardInEth", "minerTxFeeInEth",
 			"minerUncleRewardInEth", "correctBegBalInEth", "correctAmountInEth", "correctEndBalInEth",
-			"prefundInEth", "totalOutEth", "amountOutEth", "internalOutEth", "correctBegBalOutEth",
+			"prefundInEth", "withdrawalInEth", "totalOutEth", "amountOutEth", "internalOutEth", "correctBegBalOutEth",
 			"correctAmountOutEth", "correctEndBalOutEth", "selfDestructOutEth", "gasOutEth", "blobGasOutEth",
 			"begBalDiffEth", "endBalDiffEth", "endBalCalcEth", "prevBalEth"}...)
 	}
@@ -181,6 +183,10 @@ func (s *Statement) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 	if p.Format != "json" || !s.BlobGasOut.IsZero() {
 		model["blobGasOut"] = s.BlobGasOut.Text(10)
 	}
+	// Likewise the withdrawal value: always a column in text and csv; in json only when non-zero.
+	if p.Format != "json" || !s.WithdrawalIn.IsZero() {
+		model["withdrawalIn"] = s.WithdrawalIn.Text(10)
+	}
 	// EXISTING_CODE
 
 	return labelAddresses(p, model, needed)
@@ -230,6 +236,9 @@ func (s *Statement) CalcMap(p *ModelProps) map[string]any {
 		model["minerTxFeeInEth"] = s.MinerTxFeeIn.ToFloatString(decimals)
 		model["minerUncleRewardInEth"] = s.MinerUncleRewardIn.ToFloatString(decimals)
 		model["prefundInEth"] = s.PrefundIn.ToFloatString(decimals)
+		if p.Format != "json" || !s.WithdrawalIn.IsZero() {
+			model["withdrawalInEth"] = s.WithdrawalIn.ToFloatString(decimals)
+		}
 		model["prevBalEth"] = s.PrevBal.ToFloatString(decimals)
 		model["selfDestructInEth"] = s.SelfDestructIn.ToFloatString(decimals)
 		model["selfDestructOutEth"] = s.SelfDestructOut.ToFloatString(decimals)
@@ -276,7 +285,23 @@ func (s *StatementGroup) MarshalCache(writer io.Writer) (err error) {
 }
 
 func (s *StatementGroup) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
-	return base.ReadValue(reader, &s.Statements, fileVersion)
+	if err = base.ReadValue(reader, &s.Statements, fileVersion); err != nil {
+		return err
+	}
+	return s.FinishUnmarshal(fileVersion)
+}
+
+// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
+func (s *StatementGroup) FinishUnmarshal(fileVersion uint64) error {
+	_ = fileVersion
+	// EXISTING_CODE
+	// An empty group for a withdrawal, written by 6.8.0 or earlier, hides the withdrawal (#4087)
+	vWithdrawalAmt := version.NewVersion("6.8.0")
+	if s.TransactionIndex == WithdrawalAmt && len(s.Statements) == 0 && !(fileVersion > vWithdrawalAmt.Uint64()) {
+		return cache.ErrIncompatibleVersion
+	}
+	// EXISTING_CODE
+	return nil
 }
 
 func (s *Statement) MarshalCache(writer io.Writer) (err error) {
@@ -457,6 +482,11 @@ func (s *Statement) MarshalCache(writer io.Writer) (err error) {
 
 	// TransactionIndex
 	if err = base.WriteValue(writer, s.TransactionIndex); err != nil {
+		return err
+	}
+
+	// WithdrawalIn
+	if err = base.WriteValue(writer, &s.WithdrawalIn); err != nil {
 		return err
 	}
 
@@ -652,17 +682,25 @@ func (s *Statement) UnmarshalCache(fileVersion uint64, reader io.Reader) (err er
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
+	// WithdrawalIn
+	vWithdrawalIn := version.NewVersion("6.8.0")
+	if fileVersion > vWithdrawalIn.Uint64() {
+		// WithdrawalIn
+		if err = base.ReadValue(reader, &s.WithdrawalIn, fileVersion); err != nil {
+			return err
+		}
+	}
 
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Statement) FinishUnmarshal(fileVersion uint64) {
+func (s *Statement) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // StatementCalcs holds lazy-loaded calculated fields for Statement
@@ -699,6 +737,7 @@ type StatementCalcs struct {
 	MinerTxFeeInEth        string   `json:"minerTxFeeInEth,omitempty"`
 	MinerUncleRewardInEth  string   `json:"minerUncleRewardInEth,omitempty"`
 	PrefundInEth           string   `json:"prefundInEth,omitempty"`
+	WithdrawalInEth        string   `json:"withdrawalInEth,omitempty"`
 	PrevBalEth             string   `json:"prevBalEth,omitempty"`
 	SelfDestructInEth      string   `json:"selfDestructInEth,omitempty"`
 	SelfDestructOutEth     string   `json:"selfDestructOutEth,omitempty"`
@@ -841,6 +880,7 @@ func (s *Statement) TotalIn() *base.Wei {
 		s.CorrectAmountIn,
 		s.CorrectEndBalIn,
 		s.PrefundIn,
+		s.WithdrawalIn,
 	}
 
 	sum := base.NewWei(0)

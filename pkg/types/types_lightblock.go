@@ -342,17 +342,16 @@ func (s *LightBlock) UnmarshalCache(fileVersion uint64, reader io.Reader) (err e
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *LightBlock) FinishUnmarshal(fileVersion uint64) {
+func (s *LightBlock) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // LightBlockCalcs holds lazy-loaded calculated fields for LightBlock

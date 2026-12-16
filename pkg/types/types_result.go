@@ -271,13 +271,11 @@ func (s *Result) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Result) FinishUnmarshal(fileVersion uint64) {
+func (s *Result) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
@@ -286,6 +284,7 @@ func (s *Result) FinishUnmarshal(fileVersion uint64) {
 		s.Values[output.DisplayName(index)] = fmt.Sprint(output.Value)
 	}
 	// EXISTING_CODE
+	return nil
 }
 
 // ResultCalcs holds lazy-loaded calculated fields for Result

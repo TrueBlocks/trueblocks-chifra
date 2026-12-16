@@ -312,7 +312,18 @@ func (s *SlurpGroup) MarshalCache(writer io.Writer) (err error) {
 }
 
 func (s *SlurpGroup) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
-	return base.ReadValue(reader, &s.Slurps, fileVersion)
+	if err = base.ReadValue(reader, &s.Slurps, fileVersion); err != nil {
+		return err
+	}
+	return s.FinishUnmarshal(fileVersion)
+}
+
+// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
+func (s *SlurpGroup) FinishUnmarshal(fileVersion uint64) error {
+	_ = fileVersion
+	// EXISTING_CODE
+	// EXISTING_CODE
+	return nil
 }
 
 func (s *Slurp) MarshalCache(writer io.Writer) (err error) {
@@ -561,17 +572,16 @@ func (s *Slurp) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error)
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Slurp) FinishUnmarshal(fileVersion uint64) {
+func (s *Slurp) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // SlurpCalcs holds lazy-loaded calculated fields for Slurp

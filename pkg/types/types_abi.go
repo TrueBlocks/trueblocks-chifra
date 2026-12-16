@@ -330,17 +330,16 @@ func (s *Abi) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Abi) FinishUnmarshal(fileVersion uint64) {
+func (s *Abi) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // AbiCalcs holds lazy-loaded calculated fields for Abi

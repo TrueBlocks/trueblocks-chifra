@@ -212,12 +212,23 @@ func (conn *Connection) GetTransactionRewardByTypeAndApp(rt base.Txnum, theApp *
 		return nil, err
 	} else {
 		if rt == types.WithdrawalAmt {
+			// A block may pay several withdrawals to the same address. They become one
+			// transaction whose value is their sum. Withdrawal amounts are in gwei (EIP-4895).
+			value := base.NewWei(0)
+			for _, w := range block.Withdrawals {
+				if w.Address == theApp.Address {
+					value = new(base.Wei).Add(value, &w.Amount)
+				}
+			}
+			value = new(base.Wei).Mul(value, base.NewWei(1000000000))
 			tx := &types.Transaction{
 				BlockNumber:      base.Blknum(theApp.BlockNumber),
 				TransactionIndex: base.Txnum(theApp.TransactionIndex),
+				BlockHash:        block.Hash,
 				Timestamp:        block.Timestamp,
 				From:             base.WithdrawalSender,
 				To:               theApp.Address,
+				Value:            *value,
 			}
 			return tx, nil
 		}

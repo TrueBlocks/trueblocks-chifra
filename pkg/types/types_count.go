@@ -87,11 +87,12 @@ func (s *Count) CalcMap(p *ModelProps) map[string]any {
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Count) FinishUnmarshal(fileVersion uint64) {
+func (s *Count) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // CountCalcs holds lazy-loaded calculated fields for Count

@@ -214,7 +214,18 @@ func (s *ReceiptGroup) MarshalCache(writer io.Writer) (err error) {
 }
 
 func (s *ReceiptGroup) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
-	return base.ReadValue(reader, &s.Receipts, fileVersion)
+	if err = base.ReadValue(reader, &s.Receipts, fileVersion); err != nil {
+		return err
+	}
+	return s.FinishUnmarshal(fileVersion)
+}
+
+// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
+func (s *ReceiptGroup) FinishUnmarshal(fileVersion uint64) error {
+	_ = fileVersion
+	// EXISTING_CODE
+	// EXISTING_CODE
+	return nil
 }
 
 func (s *Receipt) MarshalCache(writer io.Writer) (err error) {
@@ -409,17 +420,16 @@ func (s *Receipt) UnmarshalCache(fileVersion uint64, reader io.Reader) (err erro
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Receipt) FinishUnmarshal(fileVersion uint64) {
+func (s *Receipt) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // ReceiptCalcs holds lazy-loaded calculated fields for Receipt

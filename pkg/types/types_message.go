@@ -94,11 +94,12 @@ func (s *Message) CalcMap(p *ModelProps) map[string]any {
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Message) FinishUnmarshal(fileVersion uint64) {
+func (s *Message) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // MessageCalcs holds lazy-loaded calculated fields for Message

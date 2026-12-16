@@ -57,6 +57,8 @@ func (trans *Transaction) ToTransfer(holder base.Address) (*Transfer, error) {
 				xfr.MinerNephewRewardIn = trans.Rewards.Nephew
 				xfr.MinerTxFeeIn = trans.Rewards.TxFee
 				xfr.MinerUncleRewardIn = trans.Rewards.Uncle
+			} else if trans.From == base.WithdrawalSender {
+				xfr.WithdrawalIn = trans.Value
 			} else {
 				xfr.AmountIn = trans.Value
 			}

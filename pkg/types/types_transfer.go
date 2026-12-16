@@ -43,6 +43,7 @@ type Transfer struct {
 	Sender              base.Address   `json:"sender"`
 	SenderName          string         `json:"senderName,omitempty"`
 	TransactionIndex    base.Txnum     `json:"transactionIndex"`
+	WithdrawalIn        base.Wei       `json:"withdrawalIn,omitempty"`
 	Calcs               *TransferCalcs `json:"calcs,omitempty"`
 	// EXISTING_CODE
 	Log         *Log         `json:"log,omitempty"`
@@ -133,11 +134,12 @@ func (s *Transfer) CalcMap(p *ModelProps) map[string]any {
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Transfer) FinishUnmarshal(fileVersion uint64) {
+func (s *Transfer) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // TransferCalcs holds lazy-loaded calculated fields for Transfer
@@ -186,6 +188,7 @@ func (s *Transfer) TotalIn() *base.Wei {
 		s.MinerTxFeeIn,
 		s.MinerUncleRewardIn,
 		s.PrefundIn,
+		s.WithdrawalIn,
 		s.SelfDestructIn,
 	}
 
@@ -239,6 +242,7 @@ func (s *Transfer) ToStatement(trans *Transaction, asEther bool) *Statement {
 		MinerTxFeeIn:        s.MinerTxFeeIn,
 		MinerUncleRewardIn:  s.MinerUncleRewardIn,
 		PrefundIn:           s.PrefundIn,
+		WithdrawalIn:        s.WithdrawalIn,
 		SelfDestructIn:      s.SelfDestructIn,
 		AmountOut:           s.AmountOut,
 		InternalOut:         s.InternalOut,

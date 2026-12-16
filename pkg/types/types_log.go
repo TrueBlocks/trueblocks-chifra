@@ -214,7 +214,18 @@ func (s *LogGroup) MarshalCache(writer io.Writer) (err error) {
 }
 
 func (s *LogGroup) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
-	return base.ReadValue(reader, &s.Logs, fileVersion)
+	if err = base.ReadValue(reader, &s.Logs, fileVersion); err != nil {
+		return err
+	}
+	return s.FinishUnmarshal(fileVersion)
+}
+
+// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
+func (s *LogGroup) FinishUnmarshal(fileVersion uint64) error {
+	_ = fileVersion
+	// EXISTING_CODE
+	// EXISTING_CODE
+	return nil
 }
 
 func (s *Log) MarshalCache(writer io.Writer) (err error) {
@@ -343,17 +354,16 @@ func (s *Log) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Log) FinishUnmarshal(fileVersion uint64) {
+func (s *Log) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // LogCalcs holds lazy-loaded calculated fields for Log

@@ -312,17 +312,16 @@ func (s *TraceAction) UnmarshalCache(fileVersion uint64, reader io.Reader) (err 
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *TraceAction) FinishUnmarshal(fileVersion uint64) {
+func (s *TraceAction) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // TraceActionCalcs holds lazy-loaded calculated fields for TraceAction

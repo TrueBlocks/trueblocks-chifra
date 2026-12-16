@@ -68,6 +68,7 @@ func (s *Statement) DebugStatement(node *AppNode[Transaction]) {
 	reportE("   correctAmountIn:    ", &s.CorrectAmountIn)
 	reportE("   correctEndBalIn:    ", &s.CorrectEndBalIn)
 	reportE("   prefundIn:          ", &s.PrefundIn)
+	reportE("   withdrawalIn:       ", &s.WithdrawalIn)
 	reportE("   selfDestructIn:     ", &s.SelfDestructIn)
 	reportE("   amountOut:          ", &s.AmountOut)
 	reportE("   internalOut:        ", &s.InternalOut)

@@ -264,7 +264,18 @@ func (s *TraceGroup) MarshalCache(writer io.Writer) (err error) {
 }
 
 func (s *TraceGroup) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
-	return base.ReadValue(reader, &s.Traces, fileVersion)
+	if err = base.ReadValue(reader, &s.Traces, fileVersion); err != nil {
+		return err
+	}
+	return s.FinishUnmarshal(fileVersion)
+}
+
+// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
+func (s *TraceGroup) FinishUnmarshal(fileVersion uint64) error {
+	_ = fileVersion
+	// EXISTING_CODE
+	// EXISTING_CODE
+	return nil
 }
 
 func (s *Trace) MarshalCache(writer io.Writer) (err error) {
@@ -427,17 +438,16 @@ func (s *Trace) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error)
 		return err
 	}
 
-	s.FinishUnmarshal(fileVersion)
-
-	return nil
+	return s.FinishUnmarshal(fileVersion)
 }
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Trace) FinishUnmarshal(fileVersion uint64) {
+func (s *Trace) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
 	// EXISTING_CODE
+	return nil
 }
 
 // TraceCalcs holds lazy-loaded calculated fields for Trace
