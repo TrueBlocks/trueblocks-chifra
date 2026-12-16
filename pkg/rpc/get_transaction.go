@@ -258,6 +258,9 @@ func (conn *Connection) GetTransactionRewardByTypeAndApp(rt base.Txnum, theApp *
 						income := new(base.Wei).Mul(gp, gu)
 						feeReward = new(base.Wei).Add(feeReward, income)
 					}
+					// Since London (EIP-1559) the base fee is burned, not paid to the miner (#4089)
+					burned := new(base.Wei).Mul(base.NewWei(int64(block.BaseFeePerGas)), base.NewWei(int64(block.GasUsed)))
+					feeReward = new(base.Wei).Sub(feeReward, burned)
 				} else {
 					blockReward = base.NewWei(0)
 				}

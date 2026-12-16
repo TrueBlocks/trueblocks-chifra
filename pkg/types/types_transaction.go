@@ -658,6 +658,11 @@ func (s *Transaction) FinishUnmarshal(fileVersion uint64) error {
 	if s.TransactionIndex == WithdrawalAmt && !(fileVersion > vWithdrawalAmt.Uint64()) {
 		return cache.ErrIncompatibleVersion
 	}
+	// Block and uncle reward transactions written by 6.8.0 or earlier counted the burned base fee as income (#4089)
+	vRewardFee := version.NewVersion("6.8.0")
+	if (s.TransactionIndex == BlockReward || s.TransactionIndex == UncleReward) && !(fileVersion > vRewardFee.Uint64()) {
+		return cache.ErrIncompatibleVersion
+	}
 	// EXISTING_CODE
 	return nil
 }
