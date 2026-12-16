@@ -3,6 +3,7 @@ package ledger
 import (
 	"sort"
 
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
@@ -28,6 +29,8 @@ func (r *Reconciler) GetAssets(txs []*types.Transaction) ([]*types.Name, bool, e
 					Decimals: 18,
 				}
 			}
+			// ETH is not a token; every other asset here moved as a token Transfer (NFTs are excluded)
+			name.IsErc20 = item.Asset != base.FAKE_ETH_ADDRESS
 			r.AssetMap[key] = &name
 			slice = append(slice, &name)
 		}
