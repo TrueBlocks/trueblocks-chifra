@@ -133,15 +133,6 @@ func (s *Transfer) CalcMap(p *ModelProps) map[string]any {
 	return model
 }
 
-// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Transfer) FinishUnmarshal(fileVersion uint64) error {
-	_ = fileVersion
-	s.Calcs = nil
-	// EXISTING_CODE
-	// EXISTING_CODE
-	return nil
-}
-
 // TransferCalcs holds lazy-loaded calculated fields for Transfer
 type TransferCalcs struct {
 	// EXISTING_CODE

@@ -129,15 +129,6 @@ func (s *ChunkAddress) CalcMap(p *ModelProps) map[string]any {
 	return model
 }
 
-// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *ChunkAddress) FinishUnmarshal(fileVersion uint64) error {
-	_ = fileVersion
-	s.Calcs = nil
-	// EXISTING_CODE
-	// EXISTING_CODE
-	return nil
-}
-
 // ChunkAddressCalcs holds lazy-loaded calculated fields for ChunkAddress
 type ChunkAddressCalcs struct {
 	// EXISTING_CODE

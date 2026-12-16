@@ -133,15 +133,6 @@ func (s *Contract) CalcMap(p *ModelProps) map[string]any {
 	return model
 }
 
-// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Contract) FinishUnmarshal(fileVersion uint64) error {
-	_ = fileVersion
-	s.Calcs = nil
-	// EXISTING_CODE
-	// EXISTING_CODE
-	return nil
-}
-
 // ContractCalcs holds lazy-loaded calculated fields for Contract
 type ContractCalcs struct {
 	// EXISTING_CODE

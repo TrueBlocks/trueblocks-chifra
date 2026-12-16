@@ -178,15 +178,6 @@ func (s *Status) CalcMap(p *ModelProps) map[string]any {
 	return model
 }
 
-// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Status) FinishUnmarshal(fileVersion uint64) error {
-	_ = fileVersion
-	s.Calcs = nil
-	// EXISTING_CODE
-	// EXISTING_CODE
-	return nil
-}
-
 // StatusCalcs holds lazy-loaded calculated fields for Status
 type StatusCalcs struct {
 	// EXISTING_CODE

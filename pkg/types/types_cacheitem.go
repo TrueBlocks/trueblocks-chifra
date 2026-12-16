@@ -102,15 +102,6 @@ func (s *CacheItem) CalcMap(p *ModelProps) map[string]any {
 	return model
 }
 
-// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *CacheItem) FinishUnmarshal(fileVersion uint64) error {
-	_ = fileVersion
-	s.Calcs = nil
-	// EXISTING_CODE
-	// EXISTING_CODE
-	return nil
-}
-
 // CacheItemCalcs holds lazy-loaded calculated fields for CacheItem
 type CacheItemCalcs struct {
 	// EXISTING_CODE

@@ -144,15 +144,6 @@ func (s *ChunkBloom) CalcMap(p *ModelProps) map[string]any {
 	return model
 }
 
-// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *ChunkBloom) FinishUnmarshal(fileVersion uint64) error {
-	_ = fileVersion
-	s.Calcs = nil
-	// EXISTING_CODE
-	// EXISTING_CODE
-	return nil
-}
-
 // ChunkBloomCalcs holds lazy-loaded calculated fields for ChunkBloom
 type ChunkBloomCalcs struct {
 	// EXISTING_CODE

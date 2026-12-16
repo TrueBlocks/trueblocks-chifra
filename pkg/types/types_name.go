@@ -249,15 +249,6 @@ func (s *Name) CalcMap(p *ModelProps) map[string]any {
 	return model
 }
 
-// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Name) FinishUnmarshal(fileVersion uint64) error {
-	_ = fileVersion
-	s.Calcs = nil
-	// EXISTING_CODE
-	// EXISTING_CODE
-	return nil
-}
-
 // NameCalcs holds lazy-loaded calculated fields for Name
 type NameCalcs struct {
 	// EXISTING_CODE

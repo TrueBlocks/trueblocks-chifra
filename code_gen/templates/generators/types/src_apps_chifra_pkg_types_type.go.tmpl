@@ -158,7 +158,6 @@ func (s *{{.Class}}) UnmarshalCache(fileVersion uint64, reader io.Reader) (err e
 
 	return s.FinishUnmarshal(fileVersion)
 }
-{{end}}
 
 // FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
 func (s *{{.Class}}) FinishUnmarshal(fileVersion uint64) error {
@@ -168,6 +167,7 @@ func (s *{{.Class}}) FinishUnmarshal(fileVersion uint64) error {
 	// EXISTING_CODE
 	return nil
 }
+{{end}}
 
 // {{.Class}}Calcs holds lazy-loaded calculated fields for {{.Class}}
 type {{.Class}}Calcs struct {

@@ -73,13 +73,6 @@ func (s *Config) CalcMap(p *ModelProps) map[string]any {
 	return model
 }
 
-func (s *Config) FinishUnmarshal(fileVersion uint64) {
-	_ = fileVersion
-	s.Calcs = nil
-	// EXISTING_CODE
-	// EXISTING_CODE
-}
-
 // ConfigCalcs holds lazy-loaded calculated fields for Config
 type ConfigCalcs struct {
 	// EXISTING_CODE

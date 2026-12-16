@@ -199,15 +199,6 @@ func (s *Appearance) Date() string {
 	return base.FormattedDate(s.Timestamp)
 }
 
-// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Appearance) FinishUnmarshal(fileVersion uint64) error {
-	_ = fileVersion
-	s.Calcs = nil
-	// EXISTING_CODE
-	// EXISTING_CODE
-	return nil
-}
-
 // AppearanceCalcs holds lazy-loaded calculated fields for Appearance
 type AppearanceCalcs struct {
 	// EXISTING_CODE
