@@ -6,12 +6,10 @@ package articulate
 
 import (
 	"encoding/json"
-	"os"
 	"testing"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/cache"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/stretchr/testify/assert"
 )
@@ -38,70 +36,41 @@ func Test_Articulate_Donate(t *testing.T) {
 	// The input data from the transaction example
 	inputData := "0x9120491c000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000020000000000000000000000006b175474e89094c44da98b954eedeac495271d0f00000000000000000000000000000000000000000000000041eb63d55b1b0000000000000000000000000000a735cf11ed1228feb7c7bb18673a868455ffb16f0000000000000000000000006b175474e89094c44da98b954eedeac495271d0f00000000000000000000000000000000000000000000000003782dace9d9000000000000000000000000000000de4b13153673bcae2616b67bf822500d325fc3"
 
-	// Create a temporary directory for our test files
-	tempDir, err := os.MkdirTemp("", "articulate_test")
-	if err != nil {
-		t.Fatalf("Failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tempDir)
-
 	// 1. Parse the donate function from JSON
 	var donateFunc types.Function
-	err = json.Unmarshal([]byte(donateAbiJson), &donateFunc)
+	err := json.Unmarshal([]byte(donateAbiJson), &donateFunc)
 	if err != nil {
 		t.Fatalf("Failed to parse donate function JSON: %v", err)
 	}
 
-	// 2. Create an ABI with the donate function
-	abiObj := &types.Abi{
-		Address:   base.HexToAddress("0x7d655c57f71464b6f83811c55d84009cd9f5221c"),
-		Name:      "TestAbi",
-		Functions: []types.Function{donateFunc},
-	}
-
-	// 3. Create a cache store and cache the ABI
-	store, err := cache.NewStore(&cache.StoreOptions{
-		Location: cache.MemoryCache,
-		RootDir:  tempDir,
-	})
-	if err != nil {
-		t.Fatalf("Failed to create cache store: %v", err)
-	}
-
-	// 4. Write the ABI to the cache
-	err = store.Write(abiObj)
-	if err != nil {
-		t.Fatalf("Failed to write ABI to cache: %v", err)
-	}
-
-	// 5. Create a mock SelectorSyncMap to simulate the ABI cache
+	// 2. Create a mock SelectorSyncMap to simulate the ABI cache
 	abiMap := &abi.SelectorSyncMap{}
 
 	// Add our donate function to the selector map with the function selector as the key
 	abiMap.SetValue("0x9120491c", &donateFunc)
 
-	// 6. Create a transaction object with the input data
+	// 3. Create a transaction object with the input data
 	tx := &types.Transaction{
 		Input: inputData,
 		To:    base.HexToAddress("0x7d655c57f71464b6f83811c55d84009cd9f5221c"),
 	}
 
-	// 7. Call the TestArticulateTx function to test the articulation
+	// 4. Call the TestArticulateTx function to test the articulation
 	articulatedFunc, _, err := TestArticulateTx(tx, abiMap)
 	if err != nil {
 		t.Fatalf("Failed to articulate transaction: %v", err)
 	}
 
-	// 8. Verify the articulated function
+	// 5. Verify the articulated function
 	assert.NotNil(t, articulatedFunc, "Articulated function should not be nil")
 	assert.Equal(t, "donate", articulatedFunc.Name, "Function name should be donate")
 	assert.Equal(t, "payable", articulatedFunc.StateMutability, "Function should be payable")
 
-	// 9. Verify the inputs have been properly articulated
+	// 6. Verify the inputs have been properly articulated
 	assert.Equal(t, 1, len(articulatedFunc.Inputs), "Should have 1 input parameter")
 	assert.Equal(t, "_donations", articulatedFunc.Inputs[0].Name, "Parameter name should be _donations")
 
-	// 10. Verify the nested values within the donations array - with debug output
+	// 7. Verify the nested values within the donations array - with debug output
 	// Print out the actual value structure to better understand what's happening
 	t.Logf("Input value type: %T", articulatedFunc.Inputs[0].Value)
 	t.Logf("Input value: %v", articulatedFunc.Inputs[0].Value)

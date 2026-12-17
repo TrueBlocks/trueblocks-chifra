@@ -199,18 +199,10 @@ func (opts *GlobalOptions) FinishParseApi(w io.Writer, values url.Values, caches
 	}
 
 	if config.IsChainConfigured(opts.Chain) {
-		cacheEnabled := opts.Cache
-		needsAbis := caches[walk.Cache_Abis]
-		if needsAbis {
-			if opts.Decache {
-				delete(caches, walk.Cache_Abis)
-				cacheEnabled = false
-			} else {
-				caches[walk.Cache_Abis] = true // redundant but okay
-				cacheEnabled = true
-			}
-		}
-		conn := rpc.NewConnection(opts.Chain, cacheEnabled, caches)
+		// The cache is on only when the user asks for it (--cache). Decoding (--articulate)
+		// does not turn it on: ABI files are written on their own and decoded results are
+		// not cached, so the store would only keep data the user did not ask to keep.
+		conn := rpc.NewConnection(opts.Chain, opts.Cache, caches)
 		publisher, _ := conn.GetEnsAddress(config.GetPublisher(""))
 		publisherAddr := base.HexToAddress(publisher)
 		if err := tslib.EstablishTimestamps(opts.Chain, publisherAddr); err != nil {
@@ -240,18 +232,10 @@ func (opts *GlobalOptions) FinishParse(args []string, caches map[walk.CacheType]
 	}
 
 	if config.IsChainConfigured(opts.Chain) {
-		cacheEnabled := opts.Cache
-		needsAbis := caches[walk.Cache_Abis]
-		if needsAbis {
-			if opts.Decache {
-				delete(caches, walk.Cache_Abis)
-				cacheEnabled = false
-			} else {
-				caches[walk.Cache_Abis] = true // redundant but okay
-				cacheEnabled = true
-			}
-		}
-		conn := rpc.NewConnection(opts.Chain, cacheEnabled, caches)
+		// The cache is on only when the user asks for it (--cache). Decoding (--articulate)
+		// does not turn it on: ABI files are written on their own and decoded results are
+		// not cached, so the store would only keep data the user did not ask to keep.
+		conn := rpc.NewConnection(opts.Chain, opts.Cache, caches)
 		publisher, _ := conn.GetEnsAddress(config.GetPublisher(""))
 		publisherAddr := base.HexToAddress(publisher)
 		if err := tslib.EstablishTimestamps(opts.Chain, publisherAddr); err != nil {

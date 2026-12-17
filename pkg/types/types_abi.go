@@ -11,9 +11,6 @@ package types
 // EXISTING_CODE
 import (
 	"encoding/json"
-	"io"
-	"path/filepath"
-	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 )
@@ -185,167 +182,9 @@ func (s *Abi) CalcMap(p *ModelProps) map[string]any {
 	return model
 }
 
-func (s *Abi) CacheLocations() (string, string, string) {
-	paddedId := s.Address.Hex()[2:]
-	parts := make([]string, 3)
-	parts[0] = paddedId[:2]
-	parts[1] = paddedId[2:4]
-	parts[2] = paddedId[4:6]
-	subFolder := strings.ToLower("Abi") + "s"
-	directory := filepath.Join(subFolder, filepath.Join(parts...))
-	return directory, paddedId, "bin"
-}
-
-func (s *Abi) MarshalCache(writer io.Writer) (err error) {
-	// Address
-	if err = base.WriteValue(writer, s.Address); err != nil {
-		return err
-	}
-
-	// FileSize
-	if err = base.WriteValue(writer, s.FileSize); err != nil {
-		return err
-	}
-
-	// Functions
-	functions := make([]base.Marshaler, 0, len(s.Functions))
-	for _, function := range s.Functions {
-		functions = append(functions, &function)
-	}
-	if err = base.WriteValue(writer, functions); err != nil {
-		return err
-	}
-
-	// HasConstructor
-	if err = base.WriteValue(writer, s.HasConstructor); err != nil {
-		return err
-	}
-
-	// HasFallback
-	if err = base.WriteValue(writer, s.HasFallback); err != nil {
-		return err
-	}
-
-	// IsEmpty
-	if err = base.WriteValue(writer, s.IsEmpty); err != nil {
-		return err
-	}
-
-	// IsKnown
-	if err = base.WriteValue(writer, s.IsKnown); err != nil {
-		return err
-	}
-
-	// LastModDate
-	if err = base.WriteValue(writer, s.LastModDate); err != nil {
-		return err
-	}
-
-	// NEvents
-	if err = base.WriteValue(writer, s.NEvents); err != nil {
-		return err
-	}
-
-	// NFunctions
-	if err = base.WriteValue(writer, s.NFunctions); err != nil {
-		return err
-	}
-
-	// Name
-	if err = base.WriteValue(writer, s.Name); err != nil {
-		return err
-	}
-
-	// Path
-	if err = base.WriteValue(writer, s.Path); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (s *Abi) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
-	// Check for compatibility and return cache.ErrIncompatibleVersion to invalidate this item (see #3638)
-	// EXISTING_CODE
-	// EXISTING_CODE
-
-	// Address
-	if err = base.ReadValue(reader, &s.Address, fileVersion); err != nil {
-		return err
-	}
-
-	// FileSize
-	if err = base.ReadValue(reader, &s.FileSize, fileVersion); err != nil {
-		return err
-	}
-
-	// Functions
-	s.Functions = make([]Function, 0)
-	if err = base.ReadValue(reader, &s.Functions, fileVersion); err != nil {
-		return err
-	}
-
-	// HasConstructor
-	if err = base.ReadValue(reader, &s.HasConstructor, fileVersion); err != nil {
-		return err
-	}
-
-	// HasFallback
-	if err = base.ReadValue(reader, &s.HasFallback, fileVersion); err != nil {
-		return err
-	}
-
-	// IsEmpty
-	if err = base.ReadValue(reader, &s.IsEmpty, fileVersion); err != nil {
-		return err
-	}
-
-	// IsKnown
-	if err = base.ReadValue(reader, &s.IsKnown, fileVersion); err != nil {
-		return err
-	}
-
-	// LastModDate
-	if err = base.ReadValue(reader, &s.LastModDate, fileVersion); err != nil {
-		return err
-	}
-
-	// NEvents
-	if err = base.ReadValue(reader, &s.NEvents, fileVersion); err != nil {
-		return err
-	}
-
-	// NFunctions
-	if err = base.ReadValue(reader, &s.NFunctions, fileVersion); err != nil {
-		return err
-	}
-
-	// Name
-	if err = base.ReadValue(reader, &s.Name, fileVersion); err != nil {
-		return err
-	}
-
-	// Path
-	if err = base.ReadValue(reader, &s.Path, fileVersion); err != nil {
-		return err
-	}
-
-	return s.FinishUnmarshal(fileVersion)
-}
-
-// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *Abi) FinishUnmarshal(fileVersion uint64) error {
-	_ = fileVersion
-	s.Calcs = nil
-	// EXISTING_CODE
-	// EXISTING_CODE
-	return nil
-}
-
 // AbiCalcs holds lazy-loaded calculated fields for Abi
 type AbiCalcs struct {
 	// EXISTING_CODE
-	Name string `json:"name,omitempty"`
 	// EXISTING_CODE
 }
 
@@ -370,8 +209,4 @@ func (s *Abi) EnsureCalcs(p *ModelProps, fieldFilter []string) error {
 }
 
 // EXISTING_CODE
-func (s *Abi) ShallowCopy() Abi {
-	return *s
-}
-
 // EXISTING_CODE

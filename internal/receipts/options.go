@@ -154,7 +154,6 @@ func (opts *ReceiptsOptions) getCaches() (caches map[walk.CacheType]bool) {
 	// EXISTING_CODE
 	caches = map[walk.CacheType]bool{
 		walk.Cache_Transactions: true,
-		walk.Cache_Abis:         opts.Articulate,
 	}
 	// EXISTING_CODE
 	return
