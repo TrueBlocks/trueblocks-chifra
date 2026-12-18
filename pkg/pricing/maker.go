@@ -6,7 +6,6 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/articulate"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/call"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
@@ -28,7 +27,7 @@ func priceUsdMaker(conn *rpc.Connection, statement *types.Statement) (base.Float
 	logger.TestLog(true, msg)
 	theCall := "peek()"
 
-	contractCall, _, err := call.NewContractCall(conn, makerMedianizer, theCall)
+	contractCall, err := newKnownCall(conn, makerMedianizer, theCall, makerAbi)
 	if err != nil {
 		wrapped := fmt.Errorf("the --calldata value provided (%s) was not found: %s", theCall, err)
 		return *base.ZeroFloat, "not-priced", wrapped
@@ -49,6 +48,9 @@ func priceUsdMaker(conn *rpc.Connection, statement *types.Statement) (base.Float
 	// TODO: Since Dawid fixed the articulate code, we should use the value at results["val_1"] instead of this
 	// TODO: hacky string manipulation
 	trimmed := strings.TrimPrefix(string(result.ReturnedBytes), "0x")
+	if len(trimmed) < 64 {
+		return *base.ZeroFloat, "not-priced", fmt.Errorf("peek on %s returned %d bytes, expected at least 32", makerMedianizer.Hex(), len(trimmed)/2)
+	}
 	trimmed = trimmed[:64]
 	int0 := new(base.Wei)
 	int0.SetString(trimmed, 16)

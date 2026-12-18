@@ -92,23 +92,36 @@ func parseAbiIntoMap(reader io.Reader, abiMap *SelectorSyncMap) (err error) {
 }
 
 func parseAbiWith(reader io.Reader, put func(string, *types.Function)) (err error) {
-	// Compute encodings, signatures and parse file
-	loadedAbi, err := abi.JSON(reader)
+	data, err := io.ReadAll(reader)
 	if err != nil {
 		return
 	}
-
-	for _, method := range loadedAbi.Methods {
-		function := types.FunctionFromAbiMethod(&method)
-		put(function.Encoding, function)
+	// The whole file must parse, as before; a broken file adds nothing
+	if _, err = abi.JSON(bytes.NewReader(data)); err != nil {
+		return
 	}
 
-	for _, ethEvent := range loadedAbi.Events {
-		event := types.FunctionFromAbiEvent(&ethEvent)
-		put(event.Encoding, event)
+	// Add the definitions in file order. The parsed ABI keeps them in maps, whose order changes
+	// from run to run, and order matters: the first definition of an encoding is preferred.
+	var entries []json.RawMessage
+	if err = json.Unmarshal(data, &entries); err != nil {
+		return
 	}
-
-	return
+	for _, entry := range entries {
+		one, err := abi.JSON(bytes.NewReader(append(append([]byte{'['}, entry...), ']')))
+		if err != nil {
+			continue // an entry chifra does not use (a constructor, an error, ...)
+		}
+		for _, method := range one.Methods {
+			function := types.FunctionFromAbiMethod(&method)
+			put(function.Encoding, function)
+		}
+		for _, ethEvent := range one.Events {
+			event := types.FunctionFromAbiEvent(&ethEvent)
+			put(event.Encoding, event)
+		}
+	}
+	return nil
 }
 
 // loadAbiFromKnownFile loads data from _known_ ABI file, which has encodings and
@@ -118,10 +131,18 @@ func loadAbiFromKnownFile(filePath string, abiMap *SelectorSyncMap) (err error) 
 	if err != nil {
 		return
 	}
+	defer f.Close()
 
 	// We still need abi.Method and abi.Event, so will just use fromJson. Known files load in order
 	// of preference, so each adds its definitions after those already held.
 	return parseAbiWith(f, abiMap.AddValue)
+}
+
+// LoadKnownAbiFile loads one file of the known set, given relative to the known ABI folder (for
+// example "known-000/uniswap.json"). chifra's own contract calls use it so they never depend on a
+// downloaded or cached ABI.
+func LoadKnownAbiFile(relPath string, abiMap *SelectorSyncMap) error {
+	return loadAbiFromKnownFile(PathToKnownAbis(relPath), abiMap)
 }
 
 // readCString reads cString structure from reader. It has different signature than

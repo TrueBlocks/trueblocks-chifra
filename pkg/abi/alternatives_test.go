@@ -1,6 +1,7 @@
 package abi
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
@@ -53,5 +54,28 @@ func Test_SelectorSyncMap_Alternatives(t *testing.T) {
 	}
 	if m.GetValue("0xdeadbeef") != nil || m.GetValues("0xdeadbeef") != nil {
 		t.Fatal("an unknown encoding should give nil")
+	}
+}
+
+// Two definitions of one encoding in one file (aragon.json has owner(bytes32) twice) must load in
+// file order every time; the parsed ABI keeps them in a map whose order changes from run to run.
+func Test_ParseAbi_FileOrder(t *testing.T) {
+	const twoOwners = `[
+		{"type":"function","name":"owner","inputs":[{"name":"_node","type":"bytes32"}],"outputs":[{"name":"","type":"address"}]},
+		{"type":"function","name":"owner","inputs":[{"name":"node","type":"bytes32"}],"outputs":[{"name":"","type":"address"}]},
+		{"type":"constructor","inputs":[]}
+	]`
+	for i := 0; i < 50; i++ {
+		m := SelectorSyncMap{}
+		if err := parseAbiWith(strings.NewReader(twoOwners), m.AddValue); err != nil {
+			t.Fatal(err)
+		}
+		list := m.GetValues("0x02571be3")
+		if len(list) != 2 || list[0].Inputs[0].Name != "_node" || list[1].Inputs[0].Name != "node" {
+			t.Fatalf("run %d: definitions not in file order", i)
+		}
+	}
+	if err := parseAbiWith(strings.NewReader(`[{"type":"function","name":`), (&SelectorSyncMap{}).AddValue); err == nil {
+		t.Fatal("a broken file should fail")
 	}
 }

@@ -6,7 +6,6 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/articulate"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/call"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
@@ -48,7 +47,7 @@ func priceUsdUniswap(conn *rpc.Connection, statement *types.Statement) (price ba
 	}
 
 	theCall1 := fmt.Sprintf("getPair(%s, %s)", first.Hex(), second.Hex())
-	contractCall, _, err := call.NewContractCall(conn, uniswapFactoryV2, theCall1)
+	contractCall, err := newKnownCall(conn, uniswapFactoryV2, theCall1, uniswapFactoryAbi)
 	if err != nil {
 		wrapped := fmt.Errorf("the --calldata value provided (%s) was not found: %s", theCall1, err)
 		return *base.ZeroFloat, "not-priced", wrapped
@@ -62,13 +61,13 @@ func priceUsdUniswap(conn *rpc.Connection, statement *types.Statement) (price ba
 	if err != nil {
 		return *base.ZeroFloat, "not-priced", err
 	}
-	pairAddress := base.HexToAddress(result.Values["val_0"])
+	pairAddress := base.HexToAddress(outputAt(result, 0))
 	if pairAddress.IsZero() {
 		msg := fmt.Sprintf("no pair found for %s and %s", first.Hex(), second.Hex())
 		return *base.ZeroFloat, "not-priced", errors.New(msg)
 	}
 	theCall2 := "getReserves()"
-	contractCall, _, err = call.NewContractCall(conn, pairAddress, theCall2)
+	contractCall, err = newKnownCall(conn, pairAddress, theCall2, uniswapPairAbi)
 	if err != nil {
 		wrapped := fmt.Errorf("the --calldata value provided (%s) was not found: %s", theCall2, err)
 		return *base.ZeroFloat, "not-priced", wrapped
@@ -78,17 +77,22 @@ func priceUsdUniswap(conn *rpc.Connection, statement *types.Statement) (price ba
 	if err != nil {
 		return *base.ZeroFloat, "not-priced", err
 	}
+	// getReserves returns (reserve0, reserve1, blockTimestampLast); read them by position
+	r0, r1 := outputAt(result, 0), outputAt(result, 1)
+	if r0 == "" || r1 == "" {
+		return *base.ZeroFloat, "not-priced", fmt.Errorf("getReserves on %s returned no reserves", pairAddress.Hex())
+	}
 	reserve0 := new(base.Float)
-	if result.Values != nil && (result.Values["_reserve0"] == "" || result.Values["_reserve0"] == "0") {
-		reserve0.SetString("1")
+	if r0 == "0" {
+		reserve0.SetString("1") // an empty side of the pair: avoid dividing by zero
 	} else {
-		reserve0.SetString(result.Values["_reserve0"])
+		reserve0.SetString(r0)
 	}
 	reserve1 := new(base.Float)
-	if result.Values != nil && (result.Values["_reserve1"] == "" || result.Values["_reserve1"] == "0") {
+	if r1 == "0" {
 		reserve1.SetString("1")
 	} else {
-		reserve1.SetString(result.Values["_reserve1"])
+		reserve1.SetString(r1)
 	}
 	bigPrice := new(base.Float).Quo(reserve0, reserve1)
 	price = *bigPrice
