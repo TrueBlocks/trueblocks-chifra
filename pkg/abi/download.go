@@ -15,6 +15,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
 var perfTiming bool
@@ -38,6 +39,12 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 
 	// C++ code used do check if the address is contract in 2 places: here and in handle_addresses. We
 	// check only in handle_addresses.
+
+	// Tests that use the fixed set of ABI files never download. A contract missing from that set
+	// is treated exactly as if the provider had no ABI for it.
+	if _, ok := walk.TestAbisFolder(conn.Chain); ok {
+		return abiMap.markAbiNotFound(conn, address)
+	}
 
 	key := config.GetKey("etherscan").ApiKey
 	if key == "" {
@@ -75,16 +82,7 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 		if !perfTiming && !base.IsTestMode() && !utils.IsFuzzing() {
 			logger.Warn("provider responded with:", address.Hex(), data["message"], ss)
 		}
-
-		reader := strings.NewReader(AbiNotFound)
-		_ = parseAbiIntoMap(reader, abiMap)
-		if _, err = reader.Seek(0, io.SeekStart); err != nil {
-			return err
-		}
-		if err = insertAbiNative(conn, address, reader); err != nil {
-			return err
-		}
-		return nil
+		return abiMap.markAbiNotFound(conn, address)
 	}
 
 	reader := strings.NewReader(data["result"])
@@ -99,6 +97,16 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 	}
 
 	return nil
+}
+
+// markAbiNotFound records that no ABI exists for the address, so it is not asked for again.
+func (abiMap *SelectorSyncMap) markAbiNotFound(conn *rpc.Connection, address base.Address) error {
+	reader := strings.NewReader(AbiNotFound)
+	_ = parseAbiIntoMap(reader, abiMap)
+	if _, err := reader.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return insertAbiNative(conn, address, reader)
 }
 
 var ss = strings.Repeat(" ", 40)

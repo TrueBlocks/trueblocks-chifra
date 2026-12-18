@@ -764,7 +764,15 @@ func loadAbiFromAddress(conn *rpc.Connection, address base.Address, abiMap *Sele
 	if err = parseAbiIntoMap(localFile, abiMap); err != nil {
 		return err
 	}
-	// File is correct, cache it
+	// Test runs that use or record the fixed set of ABI files never copy local files into an ABI
+	// folder: local files sit next to the tests that use them, and only there.
+	if walk.UsesTestAbis() {
+		return nil
+	}
+	// File is correct, cache it. Parsing read the file to its end, so start again from the top.
+	if _, err = localFile.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
 	if err = insertAbiNative(conn, address, localFile); err != nil {
 		return err
 	}
@@ -791,6 +799,9 @@ func getAbi(chain string, address base.Address) (simpleAbis []types.Function, er
 	if err != nil {
 		return
 	}
+	if err = recordTestAbi(chain, address, fullPath); err != nil {
+		return
+	}
 
 	functions := make([]types.Function, 0, len(ethAbi.Methods))
 	for _, method := range ethAbi.Methods {
@@ -809,13 +820,34 @@ func getAbi(chain string, address base.Address) (simpleAbis []types.Function, er
 // insertAbi copies file (e.g. opened local file) into cache - DEPRECATED: Use insertAbiNative for new code
 func insertAbi(chain string, address base.Address, inputReader io.Reader) error {
 	fullPath := PathToAbisCache(chain, address.Hex())
-	if file, err := os.OpenFile(fullPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0666); err != nil {
+	if err := file.EstablishFolder(filepath.Dir(fullPath)); err != nil {
+		return err
+	}
+	if f, err := os.OpenFile(fullPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0666); err != nil {
 		return err
 	} else {
-		defer file.Close()
-		if _, err = io.Copy(file, inputReader); err != nil {
+		_, err = io.Copy(f, inputReader)
+		f.Close()
+		if err != nil {
 			return err
 		}
+		return recordTestAbi(chain, address, fullPath)
+	}
+}
+
+// recordTestAbi copies an ABI file used during a test run into the fixed set of test ABI files,
+// when that set is being recorded (see walk.TestAbisFolder).
+func recordTestAbi(chain string, address base.Address, fullPath string) error {
+	if !walk.IsRecordingTestAbis() || file.FileSize(fullPath) == 0 {
 		return nil
 	}
+	destPath := filepath.Join(os.Getenv("TB_TEST_ABIS"), chain, filepath.Base(fullPath))
+	if err := file.EstablishFolder(filepath.Dir(destPath)); err != nil {
+		return err
+	}
+	_ = os.Remove(destPath)
+	if _, err := file.Copy(destPath, fullPath); err != nil {
+		return fmt.Errorf("recording test ABI for %s: %w", address.Hex(), err)
+	}
+	return nil
 }

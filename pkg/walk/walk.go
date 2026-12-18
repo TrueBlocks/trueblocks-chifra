@@ -161,6 +161,9 @@ func GetRootPathFromCacheType(chain string, cacheType CacheType) string {
 		return filepath.Join(config.PathToCache(chain), CacheTypeToFolder[cacheType])
 
 	case Cache_Abis:
+		if folder, ok := TestAbisFolder(chain); ok {
+			return folder
+		}
 		return filepath.Join(config.PathToCache(chain), "v1", CacheTypeToFolder[cacheType])
 	case Cache_Blocks:
 		fallthrough
@@ -406,6 +409,10 @@ func GetCacheItem(chain string, testMode bool, cT CacheType, cacheInfo *CacheFil
 		}
 		if testMode {
 			display = strings.Replace(cacheInfo.Path, config.PathToCache(chain)+"/", "$cachePath/", 1)
+			if folder, ok := TestAbisFolder(chain); ok && cT == Cache_Abis {
+				// The fixed test ABI folder stands in for the regular one, so show it the same way
+				display = strings.Replace(cacheInfo.Path, folder+"/", "$cachePath/v1/abis/", 1)
+			}
 			display = strings.ReplaceAll(display, address, "--address--")
 			address = "--address--"
 		}
