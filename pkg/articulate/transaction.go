@@ -1,11 +1,8 @@
 package articulate
 
 import (
-	"errors"
-
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/decode"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
@@ -21,21 +18,13 @@ func (abiCache *AbiCache) ArticulateTransaction(tx *types.Transaction) error {
 	// 	tx.Message = message
 	//
 	// } else {
-	var err error
 	address := tx.To
-	if !abiCache.loadedMap.GetValue(address) && !abiCache.skipMap.GetValue(address) {
-		if err = abi.LoadAbi(abiCache.Conn, address, &abiCache.AbiMap); err != nil {
-			abiCache.skipMap.SetValue(address, true)
-			if !errors.Is(err, rpc.ErrNotAContract) {
-				// Not being a contract is not an error because we want to articulate the input in case it's a message
-				return abiCache.returnError(err)
-			}
-		} else {
-			abiCache.loadedMap.SetValue(address, true)
-		}
+	usable, err := abiCache.abiUsable(address, tx.BlockNumber, len(tx.Input) >= 10)
+	if err != nil {
+		return abiCache.returnError(err)
 	}
 
-	if !abiCache.skipMap.GetValue(address) {
+	if usable {
 		if tx.ArticulatedTx, tx.Message, err = articulateTx(tx, &abiCache.AbiMap); err != nil {
 			return abiCache.returnError(err)
 		}

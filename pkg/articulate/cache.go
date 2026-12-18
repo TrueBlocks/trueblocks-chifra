@@ -12,6 +12,7 @@ type AbiCache struct {
 	AbiMap         abi.SelectorSyncMap
 	loadedMap      abi.AddressSyncMap
 	skipMap        abi.AddressSyncMap
+	contracts      *contractCache
 	suppressErrors bool
 }
 
@@ -22,6 +23,7 @@ func NewAbiCache(conn *rpc.Connection, suppressErrors, loadKnown bool) *AbiCache
 		AbiMap:         abi.SelectorSyncMap{},
 		loadedMap:      abi.AddressSyncMap{},
 		skipMap:        abi.AddressSyncMap{},
+		contracts:      &contractCache{hasCode: nodeCodeChecker(conn)},
 		suppressErrors: suppressErrors,
 	}
 

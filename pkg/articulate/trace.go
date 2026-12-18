@@ -1,10 +1,7 @@
 package articulate
 
 import (
-	"errors"
-
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	goEthAbi "github.com/ethereum/go-ethereum/accounts/abi"
 )
@@ -20,19 +17,12 @@ func (abiCache *AbiCache) ArticulateTrace(trace *types.Trace) (err error) {
 
 	} else {
 		address := trace.Action.To
-		if !abiCache.loadedMap.GetValue(address) && !abiCache.skipMap.GetValue(address) {
-			if err = abi.LoadAbi(abiCache.Conn, address, &abiCache.AbiMap); err != nil {
-				abiCache.skipMap.SetValue(address, true)
-				if !errors.Is(err, rpc.ErrNotAContract) {
-					// Not being a contract is not an error because we want to articulate the input in case it's a message
-					return abiCache.returnError(err)
-				}
-			} else {
-				abiCache.loadedMap.SetValue(address, true)
-			}
+		usable, err := abiCache.abiUsable(address, trace.BlockNumber, len(trace.Action.Input) >= 10)
+		if err != nil {
+			return abiCache.returnError(err)
 		}
 
-		if !abiCache.skipMap.GetValue(address) {
+		if usable {
 			if trace.ArticulatedTrace, err = articulateTrace(trace, &abiCache.AbiMap); err != nil {
 				return abiCache.returnError(err)
 			}
