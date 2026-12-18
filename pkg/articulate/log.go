@@ -57,7 +57,7 @@ func articulateLogFromMap(log *types.Log, abiMap *abi.SelectorSyncMap) (*types.F
 	// If we couldn't, then try to find the event in `abiMap`
 	if artLog == nil {
 		selector := "0x" + hex.EncodeToString(log.Topics[0].Bytes())
-		if found := abiMap.GetValue(selector); found != nil {
+		if found := chooseEvent(abiMap.GetValues(selector), log.Topics, log.Data); found != nil {
 			artLog = found.Clone()
 		} else {
 			// If artLog is still nil, we don't have ABI for this event

@@ -48,10 +48,15 @@ func articulateTrace(trace *types.Trace, abiMap *abi.SelectorSyncMap) (articulat
 		return
 	}
 
-	encoding := input[:10]
-	found := abiMap.GetValue(encoding)
-
-	if trace.Result == nil || found == nil {
+	if trace.Result == nil {
+		return
+	}
+	outputHex := ""
+	if len(trace.Result.Output) >= 2 {
+		outputHex = trace.Result.Output[2:]
+	}
+	found := chooseFunction(abiMap.GetValues(input[:10]), input[10:], outputHex)
+	if found == nil {
 		return
 	}
 

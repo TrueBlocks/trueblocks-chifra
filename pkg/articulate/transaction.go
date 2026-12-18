@@ -73,7 +73,7 @@ func articulateTx(tx *types.Transaction, abiMap *abi.SelectorSyncMap) (*types.Fu
 	if len(input) >= 10 {
 		selector = input[:10]
 		inputData := input[10:]
-		found = abiMap.GetValue(selector)
+		found = chooseFunction(abiMap.GetValues(selector), inputData, outputData)
 		if found != nil {
 			art = found.Clone()
 			if err := ArticulateFunction(art, inputData, outputData); err != nil {

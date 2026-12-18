@@ -86,7 +86,12 @@ func LoadAbi(conn *rpc.Connection, address base.Address, abiMap *SelectorSyncMap
 	return nil
 }
 
+// parseAbiIntoMap reads a contract's own ABI. Its definitions become the preferred ones.
 func parseAbiIntoMap(reader io.Reader, abiMap *SelectorSyncMap) (err error) {
+	return parseAbiWith(reader, abiMap.SetValue)
+}
+
+func parseAbiWith(reader io.Reader, put func(string, *types.Function)) (err error) {
 	// Compute encodings, signatures and parse file
 	loadedAbi, err := abi.JSON(reader)
 	if err != nil {
@@ -95,12 +100,12 @@ func parseAbiIntoMap(reader io.Reader, abiMap *SelectorSyncMap) (err error) {
 
 	for _, method := range loadedAbi.Methods {
 		function := types.FunctionFromAbiMethod(&method)
-		abiMap.SetValue(function.Encoding, function)
+		put(function.Encoding, function)
 	}
 
 	for _, ethEvent := range loadedAbi.Events {
 		event := types.FunctionFromAbiEvent(&ethEvent)
-		abiMap.SetValue(event.Encoding, event)
+		put(event.Encoding, event)
 	}
 
 	return
@@ -114,8 +119,9 @@ func loadAbiFromKnownFile(filePath string, abiMap *SelectorSyncMap) (err error) 
 		return
 	}
 
-	// We still need abi.Method and abi.Event, so will just use fromJson
-	return parseAbiIntoMap(f, abiMap)
+	// We still need abi.Method and abi.Event, so will just use fromJson. Known files load in order
+	// of preference, so each adds its definitions after those already held.
+	return parseAbiWith(f, abiMap.AddValue)
 }
 
 // readCString reads cString structure from reader. It has different signature than
@@ -435,9 +441,10 @@ func loadCache(chain string, abiMap *SelectorSyncMap) (loaded bool) {
 		return
 	}
 
+	// The cache holds each encoding's definitions in order of preference; keep that order
 	for _, function := range functions {
 		function.Normalize()
-		abiMap.SetValue(function.Encoding, &function)
+		abiMap.AddValue(function.Encoding, &function)
 	}
 
 	return true
@@ -632,32 +639,25 @@ func setAbis(chain string, abis []types.Function) (err error) {
 		return err
 	}
 
-	fullPath := PathToAbisCache(chain, "known.bin")
+	return replaceFileContents(PathToAbisCache(chain, "known.bin"), buf.Bytes())
+}
+
+// replaceFileContents writes data as the whole of the file. It locks the file so two processes
+// never write it at once, and empties it first so shorter data never leaves the end of the old
+// contents behind.
+func replaceFileContents(fullPath string, data []byte) (err error) {
 	if err = file.EstablishFolder(filepath.Dir(fullPath)); err != nil {
 		return
 	}
-
-	var f *os.File
-	if file.FileExists(fullPath) {
-		// If file doesn't exist, we don't need a lock
-		f, err = os.OpenFile(fullPath, os.O_RDWR|os.O_CREATE, 0666)
-		if err != nil {
-			return
-		}
-		defer f.Close()
-	} else {
-		f, err = file.WaitOnLock(fullPath, file.DefaultOpenFlags)
-		if err != nil {
-			return
-		}
-		defer f.Close()
-		if err = file.Empty(f); err != nil {
-			return
-		}
+	f, err := file.WaitOnLock(fullPath, file.DefaultOpenFlags)
+	if err != nil {
+		return
 	}
-
-	reader := bytes.NewReader(buf.Bytes())
-	_, err = io.Copy(f, reader)
+	defer f.Close()
+	if err = file.Empty(f); err != nil {
+		return
+	}
+	_, err = io.Copy(f, bytes.NewReader(data))
 	return
 }
 

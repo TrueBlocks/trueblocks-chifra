@@ -1,6 +1,8 @@
 package abi
 
 import (
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -8,20 +10,89 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
+// SelectorSyncMap holds, for each encoding (a four-byte selector or an event topic), every
+// distinct definition known for it, in order of preference. Different contracts sometimes use
+// one encoding with different outputs or indexed arguments; decoding tries the definitions in
+// order and keeps the first that fits the data exactly (see pkg/articulate).
 type SelectorSyncMap struct {
 	sync.Map
+	mu sync.Mutex // serializes changes to a list; reads take a copy
 }
 
+// GetValue returns the preferred definition for the encoding, or nil
 func (abiMap *SelectorSyncMap) GetValue(encoding string) *types.Function {
-	if function, ok := abiMap.Load(encoding); !ok {
-		return nil
-	} else {
-		return function.(*types.Function)
+	if list := abiMap.GetValues(encoding); len(list) > 0 {
+		return list[0]
 	}
+	return nil
 }
 
+// GetValues returns every definition for the encoding, most preferred first
+func (abiMap *SelectorSyncMap) GetValues(encoding string) []*types.Function {
+	if list, ok := abiMap.Load(encoding); ok {
+		return list.([]*types.Function)
+	}
+	return nil
+}
+
+// SetValue makes the definition the preferred one for its encoding, keeping the others behind it.
+// It is used for a contract's own ABI, which is the most specific source.
 func (abiMap *SelectorSyncMap) SetValue(encoding string, function *types.Function) {
-	abiMap.Store(encoding, function)
+	abiMap.insert(encoding, function, true)
+}
+
+// AddValue adds the definition after those already held for its encoding. It is used for the
+// known ABI files, which load in order of preference.
+func (abiMap *SelectorSyncMap) AddValue(encoding string, function *types.Function) {
+	abiMap.insert(encoding, function, false)
+}
+
+func (abiMap *SelectorSyncMap) insert(encoding string, function *types.Function, first bool) {
+	abiMap.mu.Lock()
+	defer abiMap.mu.Unlock()
+	key := definitionKey(function)
+	old := abiMap.GetValues(encoding)
+	list := make([]*types.Function, 0, len(old)+1)
+	if first {
+		list = append(list, function)
+	}
+	for _, f := range old {
+		if definitionKey(f) == key {
+			if first {
+				continue // the new copy, now at the front, replaces it
+			}
+			return // already held; keep its place
+		}
+		list = append(list, f)
+	}
+	if !first {
+		list = append(list, function)
+	}
+	abiMap.Store(encoding, list) // a new slice, so copies handed out earlier never change
+}
+
+// definitionKey identifies a definition by everything that changes how it decodes or reads
+func definitionKey(f *types.Function) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "%s %s %s", f.FunctionType, f.Signature, f.StateMutability)
+	writeParams(&sb, "(", f.Inputs)
+	writeParams(&sb, "->(", f.Outputs)
+	return sb.String()
+}
+
+func writeParams(sb *strings.Builder, open string, params []types.Parameter) {
+	sb.WriteString(open)
+	for _, p := range params {
+		fmt.Fprintf(sb, "%s %s", p.ParameterType, p.Name)
+		if p.Indexed {
+			sb.WriteString(" indexed")
+		}
+		if len(p.Components) > 0 {
+			writeParams(sb, "(", p.Components)
+		}
+		sb.WriteString(",")
+	}
+	sb.WriteString(")")
 }
 
 func (abiMap *SelectorSyncMap) Count() int64 {
@@ -48,12 +119,15 @@ func (abiMap *SelectorSyncMap) Keys() []string {
 	return ret
 }
 
+// Values returns every definition held, each encoding's in order of preference
 func (abiMap *SelectorSyncMap) Values() []types.Function {
 	ret := make([]types.Function, 0, abiMap.Count())
 	visit := func(k any, b any) bool {
 		_ = k
-		function, _ := b.(*types.Function)
-		ret = append(ret, *function)
+		list, _ := b.([]*types.Function)
+		for _, function := range list {
+			ret = append(ret, *function)
+		}
 		return true
 	}
 	abiMap.Range(visit)
