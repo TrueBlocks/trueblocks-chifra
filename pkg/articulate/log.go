@@ -2,10 +2,8 @@ package articulate
 
 import (
 	"encoding/hex"
-	"fmt"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/topics"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
@@ -22,22 +20,12 @@ func articulateLogFromMap(log *types.Log, abiMap *abi.SelectorSyncMap) (*types.F
 		return nil, nil
 	}
 
-	// Try to articulate the log using some common events
-	artLog, err := findCommonEvent(log)
-	if err != nil {
-		return nil, err
+	selector := "0x" + hex.EncodeToString(log.Topics[0].Bytes())
+	found := chooseEvent(abiMap.GetValues(selector), log.Topics, log.Data)
+	if found == nil {
+		return nil, nil // no definition for this event
 	}
-
-	// If we couldn't, then try to find the event in `abiMap`
-	if artLog == nil {
-		selector := "0x" + hex.EncodeToString(log.Topics[0].Bytes())
-		if found := chooseEvent(abiMap.GetValues(selector), log.Topics, log.Data); found != nil {
-			artLog = found.Clone()
-		} else {
-			// If artLog is still nil, we don't have ABI for this event
-			return nil, nil
-		}
-	}
+	artLog := found.Clone()
 
 	abiEvent, err := artLog.GetAbiEvent()
 	if err != nil {
@@ -53,24 +41,4 @@ func articulateLogFromMap(log *types.Log, abiMap *abi.SelectorSyncMap) (*types.F
 	}
 
 	return artLog, nil
-}
-
-func findCommonEvent(logIn *types.Log) (*types.Function, error) {
-	if !topics.KnownTopics[logIn.Topics[0]] {
-		return nil, nil
-	}
-
-	if log, err := types.NormalizeKnownLogs(logIn); err != nil {
-		return nil, err
-	} else {
-		switch log.Topics[0] {
-		case topics.TransferTopic:
-			return parseTransferEvent(log), nil
-		case topics.ApprovalTopic:
-			return parseApprovalEvent(log), nil
-		case topics.EnsTransferTopic:
-			return parseEnsTransferEvent(log), nil
-		}
-		return nil, fmt.Errorf("parseFunc(commonEvent): target is not of correct type %v", log.Topics[0])
-	}
 }
