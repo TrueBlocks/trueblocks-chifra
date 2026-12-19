@@ -28,6 +28,7 @@ func (opts *ExportOptions) HandleShow(rCtx *output.RenderCtx, monitorArray []mon
 func (opts *ExportOptions) handleShowCore(rCtx *output.RenderCtx, monitorArray []monitor.Monitor, logFilter *rpc.LogFilter) error {
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
 		abiCache := articulate.NewAbiCache(opts.Conn, rCtx.IsStreaming(), opts.Articulate)
+		abiCache.Strict = opts.Strict
 
 		var filter *types.AppearanceFilter
 		if opts.Approvals {

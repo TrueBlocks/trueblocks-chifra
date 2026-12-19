@@ -33,6 +33,10 @@ func (opts *BlocksOptions) validateBlocks() error {
 		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
+	if err := opts.checkRelations(); err != nil {
+		return err
+	}
+
 	// EXISTING_CODE
 	for _, emitter := range opts.Emitter {
 		valid, err := base.IsValidAddressE(emitter)
@@ -170,3 +174,21 @@ func (opts *BlocksOptions) tooMany() ([]string, bool) {
 }
 
 // EXISTING_CODE
+
+// checkRelations checks which options may be used together (generated from the relations
+// column of the option definitions).
+func (opts *BlocksOptions) checkRelations() error {
+	given := map[string]bool{
+		"articulate": opts.Articulate,
+		"strict":     opts.Strict,
+	}
+	display := map[string]string{
+		"articulate": "--articulate",
+		"strict":     "--strict",
+	}
+	cruds := []string{}
+	relations := []validate.Relation{
+		{Rule: "requires", Option: "strict", Group: "", Others: []string{"articulate"}},
+	}
+	return validate.CheckRelations(given, display, cruds, relations)
+}

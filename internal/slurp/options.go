@@ -36,6 +36,7 @@ type SlurpOptions struct {
 	Parts       []string                 `json:"parts,omitempty"`       // Which types of transactions to request
 	Appearances bool                     `json:"appearances,omitempty"` // Show only the blocknumber.tx_id appearances of the exported transactions
 	Articulate  bool                     `json:"articulate,omitempty"`  // Articulate the retrieved data if ABIs can be found
+	Strict      bool                     `json:"strict,omitempty"`      // With --articulate, decode with each contract's own verified ABI first, falling back to known definitions
 	Source      string                   `json:"source,omitempty"`      // The source of the slurped data
 	Count       bool                     `json:"count,omitempty"`       // For --appearances mode only, display only the count of records
 	Page        uint64                   `json:"page,omitempty"`        // The page to retrieve (page number)
@@ -62,6 +63,7 @@ func (opts *SlurpOptions) testLog() {
 	logger.TestLog(len(opts.Parts) > 0, "Parts: ", opts.Parts)
 	logger.TestLog(opts.Appearances, "Appearances: ", opts.Appearances)
 	logger.TestLog(opts.Articulate, "Articulate: ", opts.Articulate)
+	logger.TestLog(opts.Strict, "Strict: ", opts.Strict)
 	logger.TestLog(len(opts.Source) > 0 && opts.Source != "etherscan", "Source: ", opts.Source)
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
 	logger.TestLog(opts.Page != 0, "Page: ", opts.Page)
@@ -115,6 +117,8 @@ func SlurpFinishParseInternal(w io.Writer, values url.Values) *SlurpOptions {
 			opts.Appearances = true
 		case "articulate":
 			opts.Articulate = true
+		case "strict":
+			opts.Strict = true
 		case "source":
 			opts.Source = value[0]
 		case "count":

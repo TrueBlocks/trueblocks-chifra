@@ -25,6 +25,7 @@ func (opts *TracesOptions) HandleFilter(rCtx *output.RenderCtx) error {
 	nErrors := 0
 
 	abiCache := articulate.NewAbiCache(opts.Conn, rCtx.IsStreaming(), opts.Articulate)
+	abiCache.Strict = opts.Strict
 	traceFilter := types.TraceFilter{}
 	_, br := traceFilter.ParseBangString(chain, opts.Filter)
 

@@ -63,6 +63,7 @@ func init() {
 	transactionsCmd.Flags().SortFlags = false
 
 	transactionsCmd.Flags().BoolVarP(&transactionsPkg.GetOptions().Articulate, "articulate", "a", false, `articulate the retrieved data if ABIs can be found`)
+	transactionsCmd.Flags().BoolVarP(&transactionsPkg.GetOptions().Strict, "strict", "", false, `with --articulate, decode with each contract's own verified ABI first, falling back to known definitions (hidden)`)
 	transactionsCmd.Flags().BoolVarP(&transactionsPkg.GetOptions().Traces, "traces", "t", false, `include the transaction's traces in the results`)
 	transactionsCmd.Flags().BoolVarP(&transactionsPkg.GetOptions().Uniq, "uniq", "u", false, `display a list of uniq addresses found in the transaction`)
 	transactionsCmd.Flags().StringVarP(&transactionsPkg.GetOptions().Flow, "flow", "f", "", `for the uniq option only, export only from or to (including trace from or to)
@@ -73,6 +74,7 @@ One of [ from | to ]`)
 	transactionsCmd.Flags().BoolVarP(&transactionsPkg.GetOptions().CacheTraces, "cache_traces", "R", false, `force the transaction's traces into the cache`)
 	transactionsCmd.Flags().Uint64VarP(&transactionsPkg.GetOptions().MaxTraces, "max_traces", "", 250, `for --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace (hidden)`)
 	if !base.IsTestMode() {
+		_ = transactionsCmd.Flags().MarkHidden("strict")
 		_ = transactionsCmd.Flags().MarkHidden("max_traces")
 	}
 	globals.InitGlobals("transactions", transactionsCmd, &transactionsPkg.GetOptions().Globals, capabilities)

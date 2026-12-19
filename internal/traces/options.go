@@ -32,6 +32,7 @@ type TracesOptions struct {
 	Transactions   []string                 `json:"transactions,omitempty"`   // A space-separated list of one or more transaction identifiers
 	TransactionIds []identifiers.Identifier `json:"transactionIds,omitempty"` // Transaction identifiers
 	Articulate     bool                     `json:"articulate,omitempty"`     // Articulate the retrieved data if ABIs can be found
+	Strict         bool                     `json:"strict,omitempty"`         // With --articulate, decode with each contract's own verified ABI first, falling back to known definitions
 	Filter         string                   `json:"filter,omitempty"`         // Call the node's trace_filter routine with bang-separated filter
 	Count          bool                     `json:"count,omitempty"`          // Display only the number of traces for the transaction (fast)
 	MaxTraces      uint64                   `json:"maxTraces,omitempty"`      // A mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace
@@ -50,6 +51,7 @@ var defaultTracesOptions = TracesOptions{
 func (opts *TracesOptions) testLog() {
 	logger.TestLog(len(opts.Transactions) > 0, "Transactions: ", opts.Transactions)
 	logger.TestLog(opts.Articulate, "Articulate: ", opts.Articulate)
+	logger.TestLog(opts.Strict, "Strict: ", opts.Strict)
 	logger.TestLog(len(opts.Filter) > 0, "Filter: ", opts.Filter)
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
 	logger.TestLog(opts.MaxTraces != 250, "MaxTraces: ", opts.MaxTraces)
@@ -86,6 +88,8 @@ func TracesFinishParseInternal(w io.Writer, values url.Values) *TracesOptions {
 			}
 		case "articulate":
 			opts.Articulate = true
+		case "strict":
+			opts.Strict = true
 		case "filter":
 			opts.Filter = value[0]
 		case "count":

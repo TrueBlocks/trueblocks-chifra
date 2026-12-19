@@ -31,6 +31,7 @@ type ReceiptsOptions struct {
 	Transactions   []string                 `json:"transactions,omitempty"`   // A space-separated list of one or more transaction identifiers
 	TransactionIds []identifiers.Identifier `json:"transactionIds,omitempty"` // Transaction identifiers
 	Articulate     bool                     `json:"articulate,omitempty"`     // Articulate the retrieved data if ABIs can be found
+	Strict         bool                     `json:"strict,omitempty"`         // With --articulate, decode with each contract's own verified ABI first, falling back to known definitions
 	Globals        globals.GlobalOptions    `json:"globals,omitempty"`        // The global options
 	Conn           *rpc.Connection          `json:"conn,omitempty"`           // The connection to the RPC server
 	BadFlag        error                    `json:"badFlag,omitempty"`        // An error flag if needed
@@ -44,6 +45,7 @@ var defaultReceiptsOptions = ReceiptsOptions{}
 func (opts *ReceiptsOptions) testLog() {
 	logger.TestLog(len(opts.Transactions) > 0, "Transactions: ", opts.Transactions)
 	logger.TestLog(opts.Articulate, "Articulate: ", opts.Articulate)
+	logger.TestLog(opts.Strict, "Strict: ", opts.Strict)
 	opts.Conn.TestLog()
 	opts.Globals.TestLog()
 }
@@ -76,6 +78,8 @@ func ReceiptsFinishParseInternal(w io.Writer, values url.Values) *ReceiptsOption
 			}
 		case "articulate":
 			opts.Articulate = true
+		case "strict":
+			opts.Strict = true
 		default:
 			if !copy.Globals.Caps.HasKey(key) {
 				err := validate.Usage("Invalid key ({0}) in {1} route.", key, "receipts")

@@ -8,6 +8,7 @@ import (
 
 func (opts *SlurpOptions) HandleShow(rCtx *output.RenderCtx) error {
 	abiCache := articulate.NewAbiCache(opts.Conn, rCtx.IsStreaming(), opts.Articulate)
+	abiCache.Strict = opts.Strict
 
 	provider, err := opts.Provider()
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
 	slurpPkg "github.com/TrueBlocks/trueblocks-chifra/v6/internal/slurp"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/caps"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
 	outputHelpers "github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output/helpers"
@@ -65,6 +66,7 @@ func init() {
 One or more of [ ext | int | token | nfts | 1155 | miner | uncles | withdrawals | some | all ]`)
 	slurpCmd.Flags().BoolVarP(&slurpPkg.GetOptions().Appearances, "appearances", "p", false, `show only the blocknumber.tx_id appearances of the exported transactions`)
 	slurpCmd.Flags().BoolVarP(&slurpPkg.GetOptions().Articulate, "articulate", "a", false, `articulate the retrieved data if ABIs can be found`)
+	slurpCmd.Flags().BoolVarP(&slurpPkg.GetOptions().Strict, "strict", "", false, `with --articulate, decode with each contract's own verified ABI first, falling back to known definitions (hidden)`)
 	slurpCmd.Flags().StringVarP(&slurpPkg.GetOptions().Source, "source", "S", "etherscan", `the source of the slurped data
 One of [ etherscan | covalent | alchemy ]`)
 	slurpCmd.Flags().BoolVarP(&slurpPkg.GetOptions().Count, "count", "U", false, `for --appearances mode only, display only the count of records`)
@@ -72,6 +74,9 @@ One of [ etherscan | covalent | alchemy ]`)
 	slurpCmd.Flags().StringVarP(&slurpPkg.GetOptions().PageId, "page_id", "", "", `the page to retrieve (page ID)`)
 	slurpCmd.Flags().Uint64VarP(&slurpPkg.GetOptions().PerPage, "per_page", "P", 1000, `the number of records to request on each page`)
 	slurpCmd.Flags().Float64VarP(&slurpPkg.GetOptions().Sleep, "sleep", "s", .25, `seconds to sleep between requests`)
+	if !base.IsTestMode() {
+		_ = slurpCmd.Flags().MarkHidden("strict")
+	}
 	globals.InitGlobals("slurp", slurpCmd, &slurpPkg.GetOptions().Globals, capabilities)
 
 	slurpCmd.SetUsageTemplate(UsageWithNotes(notesSlurp))

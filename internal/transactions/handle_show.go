@@ -23,6 +23,7 @@ func (opts *TransactionsOptions) HandleShow(rCtx *output.RenderCtx) (err error) 
 	nErrors := 0
 
 	abiCache := articulate.NewAbiCache(opts.Conn, rCtx.IsStreaming(), opts.Articulate)
+	abiCache.Strict = opts.Strict
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
 		apps, _, err := identifiers.IdsToApps(chain, opts.TransactionIds)
 		if err != nil {

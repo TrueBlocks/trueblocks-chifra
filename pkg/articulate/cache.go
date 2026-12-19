@@ -1,6 +1,8 @@
 package articulate
 
 import (
+	"sync"
+
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
@@ -14,6 +16,9 @@ type AbiCache struct {
 	skipMap        abi.AddressSyncMap
 	contracts      *contractCache
 	suppressErrors bool
+	// Strict (--strict) decodes each record with its contract's own verified ABI first
+	Strict  bool
+	ownAbis sync.Map // address -> *abi.SelectorSyncMap, or nil when the contract has none
 }
 
 func NewAbiCache(conn *rpc.Connection, suppressErrors, loadKnown bool) *AbiCache {

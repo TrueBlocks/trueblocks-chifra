@@ -35,6 +35,10 @@ func (opts *StateOptions) validateState() error {
 		return validate.Usage("chain {0} is not properly configured.", chain)
 	}
 
+	if err := opts.checkRelations(); err != nil {
+		return err
+	}
+
 	// EXISTING_CODE
 	err := validate.ValidateEnumSlice("--parts", opts.Parts, "[balance|nonce|code|proxy|deployed|accttype|some|all]")
 	if err != nil {
@@ -181,3 +185,21 @@ func (opts *StateOptions) checkCommands(callAddress base.Address, isSend bool) e
 }
 
 // EXISTING_CODE
+
+// checkRelations checks which options may be used together (generated from the relations
+// column of the option definitions).
+func (opts *StateOptions) checkRelations() error {
+	given := map[string]bool{
+		"articulate": opts.Articulate,
+		"strict":     opts.Strict,
+	}
+	display := map[string]string{
+		"articulate": "--articulate",
+		"strict":     "--strict",
+	}
+	cruds := []string{}
+	relations := []validate.Relation{
+		{Rule: "requires", Option: "strict", Group: "", Others: []string{"articulate"}},
+	}
+	return validate.CheckRelations(given, display, cruds, relations)
+}

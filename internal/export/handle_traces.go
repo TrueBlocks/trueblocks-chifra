@@ -22,6 +22,7 @@ import (
 func (opts *ExportOptions) HandleTraces(rCtx *output.RenderCtx, monitorArray []monitor.Monitor) error {
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
 		abiCache := articulate.NewAbiCache(opts.Conn, rCtx.IsStreaming(), opts.Articulate)
+		abiCache.Strict = opts.Strict
 		filter := types.NewFilter(
 			opts.Reversed,
 			opts.Reverted,

@@ -27,6 +27,7 @@ func (opts *LogsOptions) HandleShow(rCtx *output.RenderCtx) error {
 	nErrors := 0
 
 	abiCache := articulate.NewAbiCache(opts.Conn, rCtx.IsStreaming(), opts.Articulate)
+	abiCache.Strict = opts.Strict
 	logFilter := rpc.NewLogFilter(opts.Emitter, opts.Topic)
 
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {

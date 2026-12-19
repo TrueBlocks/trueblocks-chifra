@@ -41,6 +41,7 @@ type BlocksOptions struct {
 	Topic       []string                 `json:"topic,omitempty"`       // For the --logs option only, filter logs to show only those with this topic(s)
 	Withdrawals bool                     `json:"withdrawals,omitempty"` // Export the withdrawals from the block as opposed to the block data
 	Articulate  bool                     `json:"articulate,omitempty"`  // For the --logs option only, articulate the retrieved data if ABIs can be found
+	Strict      bool                     `json:"strict,omitempty"`      // With --articulate, decode with each contract's own verified ABI first, falling back to known definitions
 	Count       bool                     `json:"count,omitempty"`       // Display only the count of appearances for --addrs or --uniq
 	CacheTxs    bool                     `json:"cacheTxs,omitempty"`    // Force a write of the block's transactions to the cache (slow)
 	CacheTraces bool                     `json:"cacheTraces,omitempty"` // Force a write of the block's traces to the cache (slower)
@@ -69,6 +70,7 @@ func (opts *BlocksOptions) testLog() {
 	logger.TestLog(len(opts.Topic) > 0, "Topic: ", opts.Topic)
 	logger.TestLog(opts.Withdrawals, "Withdrawals: ", opts.Withdrawals)
 	logger.TestLog(opts.Articulate, "Articulate: ", opts.Articulate)
+	logger.TestLog(opts.Strict, "Strict: ", opts.Strict)
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
 	logger.TestLog(opts.CacheTxs, "CacheTxs: ", opts.CacheTxs)
 	logger.TestLog(opts.CacheTraces, "CacheTraces: ", opts.CacheTraces)
@@ -130,6 +132,8 @@ func BlocksFinishParseInternal(w io.Writer, values url.Values) *BlocksOptions {
 			opts.Withdrawals = true
 		case "articulate":
 			opts.Articulate = true
+		case "strict":
+			opts.Strict = true
 		case "count":
 			opts.Count = true
 		case "cacheTxs":

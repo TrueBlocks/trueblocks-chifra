@@ -39,6 +39,7 @@ type StateOptions struct {
 	Send       bool                     `json:"send,omitempty"`       // Writes a transaction to an address (see docs for more information)
 	Calldata   string                   `json:"calldata,omitempty"`   // For commands (--call or --send), provides the call data (in various forms) for the command (may be empty for --send)
 	Articulate bool                     `json:"articulate,omitempty"` // For commands only, articulate the retrieved data if ABIs can be found
+	Strict     bool                     `json:"strict,omitempty"`     // With --articulate, decode with each contract's own verified ABI first, falling back to known definitions
 	ProxyFor   string                   `json:"proxyFor,omitempty"`   // For commands only, redirects calls to this implementation
 	Globals    globals.GlobalOptions    `json:"globals,omitempty"`    // The global options
 	Conn       *rpc.Connection          `json:"conn,omitempty"`       // The connection to the RPC server
@@ -62,6 +63,7 @@ func (opts *StateOptions) testLog() {
 	logger.TestLog(opts.Send, "Send: ", opts.Send)
 	logger.TestLog(len(opts.Calldata) > 0, "Calldata: ", opts.Calldata)
 	logger.TestLog(opts.Articulate, "Articulate: ", opts.Articulate)
+	logger.TestLog(opts.Strict, "Strict: ", opts.Strict)
 	logger.TestLog(len(opts.ProxyFor) > 0, "ProxyFor: ", opts.ProxyFor)
 	opts.Conn.TestLog()
 	opts.Globals.TestLog()
@@ -115,6 +117,8 @@ func StateFinishParseInternal(w io.Writer, values url.Values) *StateOptions {
 			opts.Calldata = value[0]
 		case "articulate":
 			opts.Articulate = true
+		case "strict":
+			opts.Strict = true
 		case "proxyFor":
 			opts.ProxyFor = value[0]
 		default:

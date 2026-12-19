@@ -229,6 +229,9 @@ func (s *Slurp) CalcMap(p *ModelProps) map[string]any {
 		if sm != "" && sm != "nonpayable" && sm != "view" {
 			articulatedTx["stateMutability"] = sm
 		}
+		if src := s.ArticulatedTx.Source(); src != "" {
+			articulatedTx["source"] = src
+		}
 	}
 
 	if p.Format == "json" {

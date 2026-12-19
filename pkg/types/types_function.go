@@ -41,6 +41,7 @@ type Function struct {
 	payable   bool
 	abiMethod *abi.Method
 	abiEvent  *abi.Event
+	source    string // where the definition came from, when not the default (known) path
 	// EXISTING_CODE
 }
 
@@ -581,6 +582,19 @@ func (s *Function) Pack(callArguments []any) (packed []byte, err error) {
 	packed = append(packed, packedArgs...)
 
 	return
+}
+
+// SourceVerified marks a definition taken from the contract's own verified ABI (--strict)
+const SourceVerified = "verified"
+
+// Source is where the definition came from; empty for the default (known) path
+func (s *Function) Source() string {
+	return s.source
+}
+
+// SetSource records where the definition came from
+func (s *Function) SetSource(source string) {
+	s.source = source
 }
 
 // EXISTING_CODE

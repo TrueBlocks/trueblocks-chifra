@@ -44,6 +44,7 @@ type ExportOptions struct {
 	Balances    bool                  `json:"balances,omitempty"`    // Traverse the transaction history and show each change in ETH balances
 	Withdrawals bool                  `json:"withdrawals,omitempty"` // Export withdrawals for the given address
 	Articulate  bool                  `json:"articulate,omitempty"`  // Articulate transactions, traces, logs, and outputs
+	Strict      bool                  `json:"strict,omitempty"`      // With --articulate, decode with each contract's own verified ABI first, falling back to known definitions
 	CacheTraces bool                  `json:"cacheTraces,omitempty"` // Force the transaction's traces into the cache
 	Count       bool                  `json:"count,omitempty"`       // For --appearances mode only, display only the count of records
 	FirstRecord uint64                `json:"firstRecord,omitempty"` // The first record to process
@@ -94,6 +95,7 @@ func (opts *ExportOptions) testLog() {
 	logger.TestLog(opts.Balances, "Balances: ", opts.Balances)
 	logger.TestLog(opts.Withdrawals, "Withdrawals: ", opts.Withdrawals)
 	logger.TestLog(opts.Articulate, "Articulate: ", opts.Articulate)
+	logger.TestLog(opts.Strict, "Strict: ", opts.Strict)
 	logger.TestLog(opts.CacheTraces, "CacheTraces: ", opts.CacheTraces)
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
 	logger.TestLog(opts.FirstRecord != 0, "FirstRecord: ", opts.FirstRecord)
@@ -180,6 +182,8 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 			opts.Withdrawals = true
 		case "articulate":
 			opts.Articulate = true
+		case "strict":
+			opts.Strict = true
 		case "cacheTraces":
 			opts.CacheTraces = true
 		case "count":

@@ -63,10 +63,12 @@ func init() {
 	tracesCmd.Flags().SortFlags = false
 
 	tracesCmd.Flags().BoolVarP(&tracesPkg.GetOptions().Articulate, "articulate", "a", false, `articulate the retrieved data if ABIs can be found`)
+	tracesCmd.Flags().BoolVarP(&tracesPkg.GetOptions().Strict, "strict", "", false, `with --articulate, decode with each contract's own verified ABI first, falling back to known definitions (hidden)`)
 	tracesCmd.Flags().StringVarP(&tracesPkg.GetOptions().Filter, "filter", "f", "", `call the node's trace_filter routine with bang-separated filter`)
 	tracesCmd.Flags().BoolVarP(&tracesPkg.GetOptions().Count, "count", "U", false, `display only the number of traces for the transaction (fast)`)
 	tracesCmd.Flags().Uint64VarP(&tracesPkg.GetOptions().MaxTraces, "max_traces", "", 250, `a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace (hidden)`)
 	if !base.IsTestMode() {
+		_ = tracesCmd.Flags().MarkHidden("strict")
 		_ = tracesCmd.Flags().MarkHidden("max_traces")
 	}
 	globals.InitGlobals("traces", tracesCmd, &tracesPkg.GetOptions().Globals, capabilities)

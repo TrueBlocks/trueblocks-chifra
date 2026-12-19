@@ -14,6 +14,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
 	logsPkg "github.com/TrueBlocks/trueblocks-chifra/v6/internal/logs"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/caps"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
 	outputHelpers "github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output/helpers"
@@ -62,6 +63,10 @@ func init() {
 	logsCmd.Flags().StringSliceVarP(&logsPkg.GetOptions().Emitter, "emitter", "m", nil, `filter logs to show only those logs emitted by the given address(es)`)
 	logsCmd.Flags().StringSliceVarP(&logsPkg.GetOptions().Topic, "topic", "B", nil, `filter logs to show only those with this topic(s)`)
 	logsCmd.Flags().BoolVarP(&logsPkg.GetOptions().Articulate, "articulate", "a", false, `articulate the retrieved data if ABIs can be found`)
+	logsCmd.Flags().BoolVarP(&logsPkg.GetOptions().Strict, "strict", "", false, `with --articulate, decode with each contract's own verified ABI first, falling back to known definitions (hidden)`)
+	if !base.IsTestMode() {
+		_ = logsCmd.Flags().MarkHidden("strict")
+	}
 	globals.InitGlobals("logs", logsCmd, &logsPkg.GetOptions().Globals, capabilities)
 
 	logsCmd.SetUsageTemplate(UsageWithNotes(notesLogs))

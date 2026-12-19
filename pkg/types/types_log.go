@@ -136,6 +136,9 @@ func (s *Log) CalcMap(p *ModelProps) map[string]any {
 		if inputModels != nil {
 			articulatedLog["inputs"] = inputModels
 		}
+		if src := s.ArticulatedLog.Source(); src != "" {
+			articulatedLog["source"] = src
+		}
 	}
 
 	if p.Format == "json" {

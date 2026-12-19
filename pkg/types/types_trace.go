@@ -201,6 +201,9 @@ func (s *Trace) CalcMap(p *ModelProps) map[string]any {
 		if sm != "" && sm != "nonpayable" && sm != "view" {
 			articulatedTrace["stateMutability"] = sm
 		}
+		if src := s.ArticulatedTrace.Source(); src != "" {
+			articulatedTrace["source"] = src
+		}
 	}
 
 	if p.Format == "json" {

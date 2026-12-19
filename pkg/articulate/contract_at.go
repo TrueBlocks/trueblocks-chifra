@@ -104,3 +104,23 @@ func (abiCache *AbiCache) abiUsable(address base.Address, bn base.Blknum, hasSel
 	}
 	return true, nil
 }
+
+// ownAbi returns a map holding only the contract's own ABI, read from disk or downloaded once per
+// run, for --strict. It is nil when the record was not aimed at a contract, or the ABI cannot be had.
+// A saved "no ABI" placeholder holds no definition that can fit, so such a contract falls back.
+func (abiCache *AbiCache) ownAbi(address base.Address, bn base.Blknum, hasSelector bool) *abi.SelectorSyncMap {
+	if v, ok := abiCache.ownAbis.Load(address); ok {
+		own, _ := v.(*abi.SelectorSyncMap)
+		return own
+	}
+
+	var own *abi.SelectorSyncMap
+	if isContract, err := abiCache.contracts.wasContract(address, bn, hasSelector); err == nil && isContract {
+		m := &abi.SelectorSyncMap{}
+		if err := abi.LoadContractAbi(abiCache.Conn, address, m); err == nil {
+			own = m
+		}
+	}
+	abiCache.ownAbis.Store(address, own)
+	return own
+}
