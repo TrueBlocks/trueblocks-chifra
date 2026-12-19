@@ -42,6 +42,7 @@ type Function struct {
 	abiMethod *abi.Method
 	abiEvent  *abi.Event
 	source    string // where the definition came from, when not the default (known) path
+	known     bool   // the definition came from the known set
 	// EXISTING_CODE
 }
 
@@ -586,6 +587,20 @@ func (s *Function) Pack(callArguments []any) (packed []byte, err error) {
 
 // SourceVerified marks a definition taken from the contract's own verified ABI (--strict)
 const SourceVerified = "verified"
+
+// SourceProxy marks a record aimed at a proxy and decoded with its implementation's ABI. Alone in
+// default mode; appended to the source otherwise (verified-proxy).
+const SourceProxy = "proxy"
+
+// IsKnown says whether the definition came from the known set
+func (s *Function) IsKnown() bool {
+	return s.known
+}
+
+// MarkKnown records that the definition came from the known set
+func (s *Function) MarkKnown() {
+	s.known = true
+}
 
 // Source is where the definition came from; empty for the default (known) path
 func (s *Function) Source() string {

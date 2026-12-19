@@ -56,6 +56,12 @@ var locations = []string{
 	"0x",
 }
 
+// implementationSelectors are the functions a proxy may answer with its implementation's address
+var implementationSelectors = []string{
+	"0x5c60da1b", // implementation() (EIP-897, Aragon, OpenZeppelin)
+	"0x59679b0f", // _implementation()
+}
+
 // GetContractProxyAt returns the proxy address for a contract if any
 func (conn *Connection) GetContractProxyAt(address base.Address, blockNumber base.Blknum) (base.Address, error) {
 	if ec, err := conn.getClient(); err != nil {
@@ -63,23 +69,25 @@ func (conn *Connection) GetContractProxyAt(address base.Address, blockNumber bas
 	} else {
 		defer ec.Close()
 
-		method := "eth_call"
-		params := query.Params{
-			map[string]any{
-				"to": address,
-				// implementation()
-				"data": "0x59679b0f",
-			},
-			blockNumber,
-		}
-
-		proxyAddr, err := query.Query[string](conn.Chain, method, params)
 		var proxy base.Address
-		if proxyAddr != nil {
-			proxy = base.HexToAddress(*proxyAddr)
-		}
-		if err == nil && !proxy.IsZero() && proxy.Hex() != address.Hex() {
-			return proxy, err
+		var err error
+		for _, selector := range implementationSelectors {
+			params := query.Params{
+				map[string]any{
+					"to":   address,
+					"data": selector,
+				},
+				blockNumber,
+			}
+			var proxyAddr *string
+			proxyAddr, err = query.Query[string](conn.Chain, "eth_call", params)
+			proxy = base.Address{}
+			if proxyAddr != nil {
+				proxy = base.HexToAddress(*proxyAddr)
+			}
+			if err == nil && !proxy.IsZero() && proxy.Hex() != address.Hex() {
+				return proxy, err
+			}
 		}
 
 		for _, location := range locations {

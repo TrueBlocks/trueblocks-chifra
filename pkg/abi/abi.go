@@ -44,6 +44,7 @@ func (abiMap *SelectorSyncMap) pullKnown(encoding string) {
 	}
 	for _, text := range abiMap.known.lookup(encoding) {
 		if function := parseAbiEntry(text); function != nil {
+			function.MarkKnown()
 			abiMap.insertLocked(encoding, function, false)
 		}
 	}

@@ -96,7 +96,7 @@ func (abiCache *AbiCache) abiUsable(address base.Address, bn base.Blknum, hasSel
 	}
 
 	if !abiCache.loadedMap.GetValue(address) {
-		if err = abi.LoadContractAbi(abiCache.Conn, address, &abiCache.AbiMap); err != nil {
+		if err = abiCache.loadContract(address, &abiCache.AbiMap); err != nil {
 			abiCache.skipMap.SetValue(address, true)
 			return false, err
 		}
@@ -117,10 +117,18 @@ func (abiCache *AbiCache) ownAbi(address base.Address, bn base.Blknum, hasSelect
 	var own *abi.SelectorSyncMap
 	if isContract, err := abiCache.contracts.wasContract(address, bn, hasSelector); err == nil && isContract {
 		m := &abi.SelectorSyncMap{}
-		if err := abi.LoadContractAbi(abiCache.Conn, address, m); err == nil {
+		if err := abiCache.loadContract(address, m); err == nil {
 			own = m
 		}
 	}
 	abiCache.ownAbis.Store(address, own)
 	return own
+}
+
+// loadContract reads the contract's ABI from disk, or downloads it, into the map
+func (abiCache *AbiCache) loadContract(address base.Address, m *abi.SelectorSyncMap) error {
+	if abiCache.loader != nil {
+		return abiCache.loader(address, m)
+	}
+	return abi.LoadContractAbi(abiCache.Conn, address, m)
 }

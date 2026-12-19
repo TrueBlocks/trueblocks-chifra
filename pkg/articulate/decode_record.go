@@ -9,20 +9,54 @@ import (
 // decodeRecord is the one decoding process for transactions, traces and logs. try decodes the record
 // against the definitions in the given map. It is tried first with what is already loaded (the known
 // definitions, preloaded); only if nothing fits, and the record was aimed at a contract at its block,
-// is that contract's own ABI loaded and the record tried again.
+// is that contract's own ABI loaded and the record tried again. If it still does not fit and the
+// contract is a proxy, its implementation's ABI is loaded and the record tried once more: the proxy
+// is invisible.
 //
 // With --strict, the record is first tried with only its contract's own verified ABI (from disk, or
-// downloaded). If that fits, it is used and marked as verified; otherwise decoding goes on as above.
+// downloaded), then, for a proxy, its implementation's. If that fits, it is used and marked verified
+// (or verified-proxy); otherwise decoding goes on as above.
+//
+// A record decoded through a proxy in that default path is marked proxy.
 func (abiCache *AbiCache) decodeRecord(address base.Address, bn base.Blknum, hasSelector bool, try func(*abi.SelectorSyncMap) (*types.Function, error)) (*types.Function, error) {
 	if abiCache.Strict {
-		if own := abiCache.ownAbi(address, bn, hasSelector); own != nil {
-			if found, err := try(own); err == nil && found != nil {
-				found.SetSource(types.SourceVerified)
-				return found, nil
-			}
+		if found := abiCache.decodeVerified(address, bn, hasSelector, try); found != nil {
+			return found, nil
 		}
 	}
 
+	found, err := abiCache.decodeShared(address, bn, hasSelector, try)
+	if err != nil || found == nil {
+		return found, err
+	}
+	if abiCache.throughProxy(address, bn, hasSelector, found) {
+		found.SetSource(types.SourceProxy)
+	}
+	return found, nil
+}
+
+// decodeVerified tries the contract's own verified ABI, then its implementation's (--strict)
+func (abiCache *AbiCache) decodeVerified(address base.Address, bn base.Blknum, hasSelector bool, try func(*abi.SelectorSyncMap) (*types.Function, error)) *types.Function {
+	if own := abiCache.ownAbi(address, bn, hasSelector); own != nil {
+		if found, err := try(own); err == nil && found != nil {
+			found.SetSource(types.SourceVerified)
+			return found
+		}
+	}
+	if impl := abiCache.implementation(address, bn, hasSelector, false); !impl.IsZero() {
+		if own := abiCache.ownAbi(impl, bn, true); own != nil {
+			if found, err := try(own); err == nil && found != nil {
+				found.SetSource(types.SourceVerified + "-" + types.SourceProxy)
+				return found
+			}
+		}
+	}
+	return nil
+}
+
+// decodeShared tries the shared definitions, loading the contract's ABI and then, for a proxy, its
+// implementation's ABI, when nothing fits
+func (abiCache *AbiCache) decodeShared(address base.Address, bn base.Blknum, hasSelector bool, try func(*abi.SelectorSyncMap) (*types.Function, error)) (*types.Function, error) {
 	if found, err := try(&abiCache.AbiMap); err != nil || found != nil {
 		return found, err
 	}
@@ -31,6 +65,28 @@ func (abiCache *AbiCache) decodeRecord(address base.Address, bn base.Blknum, has
 	if err != nil || !usable {
 		return nil, err
 	}
+	if found, err := try(&abiCache.AbiMap); err != nil || found != nil {
+		return found, err
+	}
 
-	return try(&abiCache.AbiMap)
+	// The remembered implementation first; if it has one and its ABI does not fit, ask again at
+	// this block in case the proxy was upgraded. A contract that is not a proxy is asked once.
+	tried := base.Address{}
+	for _, fresh := range []bool{false, true} {
+		if fresh && tried.IsZero() {
+			break
+		}
+		impl := abiCache.implementation(address, bn, hasSelector, fresh)
+		if impl.IsZero() || impl == tried {
+			continue
+		}
+		tried = impl
+		if usable, err := abiCache.abiUsable(impl, bn, true); err != nil || !usable {
+			continue
+		}
+		if found, err := try(&abiCache.AbiMap); err != nil || found != nil {
+			return found, err
+		}
+	}
+	return nil, nil
 }

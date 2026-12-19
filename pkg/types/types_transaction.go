@@ -320,6 +320,9 @@ func (s *Transaction) CalcMap(p *ModelProps) map[string]any {
 						"name":   log.ArticulatedLog.Name,
 						"inputs": inputModels,
 					}
+					if src := log.ArticulatedLog.Source(); src != "" {
+						articulatedLog["source"] = src
+					}
 					logModel["articulatedLog"] = articulatedLog
 				}
 				if name, loaded, found := labelAddress(p.ExtraOpts, log.Address); found {

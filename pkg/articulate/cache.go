@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 )
@@ -19,6 +20,11 @@ type AbiCache struct {
 	// Strict (--strict) decodes each record with its contract's own verified ABI first
 	Strict  bool
 	ownAbis sync.Map // address -> *abi.SelectorSyncMap, or nil when the contract has none
+	// proxies remembers, per run, each contract's implementation (zero: not a proxy)
+	proxyOf proxyFinder
+	proxies sync.Map // base.Address -> base.Address
+	// loader reads a contract's ABI from disk or downloads it; nil means abi.LoadContractAbi
+	loader func(base.Address, *abi.SelectorSyncMap) error
 }
 
 func NewAbiCache(conn *rpc.Connection, suppressErrors, loadKnown bool) *AbiCache {
@@ -30,6 +36,7 @@ func NewAbiCache(conn *rpc.Connection, suppressErrors, loadKnown bool) *AbiCache
 		skipMap:        abi.AddressSyncMap{},
 		contracts:      &contractCache{hasCode: nodeCodeChecker(conn)},
 		suppressErrors: suppressErrors,
+		proxyOf:        conn.GetContractProxyAt,
 	}
 
 	if loadKnown {
