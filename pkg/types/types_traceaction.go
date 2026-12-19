@@ -163,8 +163,8 @@ func (s *TraceAction) CalcMap(p *ModelProps) map[string]any {
 			}
 		}
 
-		// Apply code formatting for init field
-		if p.ExtraOpts["traces"] != true && len(s.Init) > 0 {
+		// Creation code is shortened unless verbose, whatever the command
+		if len(s.Init) > 0 {
 			model["init"] = utils.FormattedCode(p.Verbose, s.Init)
 		}
 	}
