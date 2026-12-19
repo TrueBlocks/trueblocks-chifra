@@ -119,7 +119,12 @@ func (s *Parameter) CalcMap(p *ModelProps) map[string]any {
 			model["internalType"] = s.InternalType
 		}
 		if len(s.Components) > 0 {
-			model["components"] = s.Components
+			// Fields inside a structure print by the same rules as the parameter itself, at every level
+			components := make([]map[string]any, len(s.Components))
+			for i := range s.Components {
+				components[i] = s.Components[i].Model(p.Chain, p.Format, p.Verbose, p.ExtraOpts).Data
+			}
+			model["components"] = components
 		}
 	}
 	// EXISTING_CODE

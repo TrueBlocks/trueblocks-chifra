@@ -2,6 +2,7 @@ package types
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -101,6 +102,34 @@ func Test_Function_RebuildsFromCopy(t *testing.T) {
 			if got != want {
 				t.Errorf("%s input %d\n got: %s\nwant: %s", name, i, got, want)
 			}
+		}
+	}
+}
+
+// Printed definitions follow one rule at every level: a field shows internalType only when it is set
+// and differs from type. Fields inside a structure used to be written raw and always showed it.
+func Test_Parameter_ComponentsPrintLikeTopLevel(t *testing.T) {
+	var check func(name string, model map[string]any)
+	check = func(name string, model map[string]any) {
+		if it, ok := model["internalType"]; ok && it == model["type"] {
+			t.Errorf("%s: internalType %v repeats type", name, it)
+		}
+		components, ok := model["components"]
+		if !ok {
+			return
+		}
+		list, ok := components.([]map[string]any)
+		if !ok {
+			t.Fatalf("%s: components printed raw (%T), not through the printer", name, components)
+		}
+		for _, c := range list {
+			check(name+"."+fmt.Sprint(c["name"]), c)
+		}
+	}
+	for name, method := range loadTupleMethods(t) {
+		function := FunctionFromAbiMethod(&method)
+		for _, input := range function.Inputs {
+			check(name+"."+input.Name, input.Model("mainnet", "json", true, nil).Data)
 		}
 	}
 }
