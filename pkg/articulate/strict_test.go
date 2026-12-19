@@ -2,6 +2,7 @@ package articulate
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
@@ -124,5 +125,32 @@ func Test_Strict_MarkDoesNotLeak(t *testing.T) {
 		if f.Source() != "" {
 			t.Errorf("shared definition marked %q", f.Source())
 		}
+	}
+}
+
+// A log that fails to decode must not stop the logs after it
+func Test_Receipt_BadLogDoesNotStopTheRest(t *testing.T) {
+	transfer := `{"encoding":"0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef","name":"Transfer","signature":"Transfer(address,address,uint256)","type":"event",
+		"inputs":[{"name":"from","type":"address","indexed":true},{"name":"to","type":"address","indexed":true},{"name":"value","type":"uint256"}]}`
+	cache := &AbiCache{
+		AbiMap:    abi.SelectorSyncMap{},
+		contracts: &contractCache{hasCode: func(base.Address, base.Blknum) (bool, error) { return false, nil }},
+	}
+	def := definition(t, transfer)
+	cache.AbiMap.AddValue(def.Encoding, def)
+
+	topic0 := base.HexToHash(def.Encoding)
+	one := base.HexToHash("0x01")
+	word := "0x" + strings.Repeat("0", 63) + "5"
+	receipt := &types.Receipt{Logs: []types.Log{
+		{Topics: []base.Hash{topic0, one, one}, Data: "0x" + strings.Repeat("0", 64*3)}, // does not fit
+		{Topics: []base.Hash{topic0, one, one}, Data: word},                             // fits
+	}}
+	_ = cache.ArticulateReceipt(receipt)
+	if receipt.Logs[0].ArticulatedLog != nil {
+		t.Errorf("the log that does not fit should be left undecoded")
+	}
+	if receipt.Logs[1].ArticulatedLog == nil || receipt.Logs[1].ArticulatedLog.Name != "Transfer" {
+		t.Errorf("the log after it should still be decoded")
 	}
 }

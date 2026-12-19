@@ -48,14 +48,12 @@ func chooseFunction(defs []*types.Function, inputHex, outputHex string) *types.F
 }
 
 // chooseEvent picks the definition for a log: its indexed arguments must match the log's extra
-// topics in number, and its other arguments must fit the data exactly.
+// topics in number, and its other arguments must fit the data exactly. Every candidate is checked,
+// even a lone one. If none fits, it returns nil and the log is left undecoded.
 func chooseEvent(defs []*types.Function, topics []base.Hash, dataHex string) *types.Function {
-	if len(defs) < 2 {
-		return first(defs)
-	}
 	data, ok := fromHex(dataHex)
 	if !ok {
-		return defs[0]
+		return nil
 	}
 	for _, def := range defs {
 		event, err := def.Clone().GetAbiEvent()
@@ -72,7 +70,7 @@ func chooseEvent(defs []*types.Function, topics []base.Hash, dataHex string) *ty
 			return def
 		}
 	}
-	return defs[0]
+	return nil
 }
 
 // fitsExactly reports whether data decodes with args and the values encode back to the same bytes

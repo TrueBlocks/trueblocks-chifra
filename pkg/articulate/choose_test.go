@@ -107,3 +107,38 @@ func Test_ChooseEvent_IndexedCount(t *testing.T) {
 		t.Errorf("three indexed topics and no data should pick ERC-721 Transfer, got %v", got)
 	}
 }
+
+// TradeExecute as one known file defines it: three indexed arguments and four data words
+const tradeExecute = `[{"type":"event","name":"TradeExecute","inputs":[{"name":"origin","type":"address","indexed":true},{"name":"src","type":"address","indexed":true},{"name":"srcAmount","type":"uint256","indexed":false},{"name":"destToken","type":"address","indexed":false},{"name":"destAmount","type":"uint256","indexed":false},{"name":"destAddress","type":"address","indexed":false}],"anonymous":false}]`
+
+func Test_ChooseEvent_LoneCandidateMustFit(t *testing.T) {
+	defs := defsFrom(t, tradeExecute)
+	topic0 := base.HexToHash(defs[0].Encoding)
+	one := base.HexToHash("0x01")
+	four := "0x" + strings.Repeat("0", 64*4)
+	three := "0x" + strings.Repeat("0", 64*3)
+
+	if got := chooseEvent(defs, []base.Hash{topic0, one, one}, four); got != defs[0] {
+		t.Errorf("a lone definition that fits should be chosen")
+	}
+	if got := chooseEvent(defs, []base.Hash{topic0, one, one}, three); got != nil {
+		t.Errorf("a lone definition that does not fit the data should not be chosen")
+	}
+	if got := chooseEvent(defs, []base.Hash{topic0, one, one, one}, four); got != nil {
+		t.Errorf("a lone definition with the wrong number of indexed topics should not be chosen")
+	}
+}
+
+func Test_ChooseEvent_NoneFits(t *testing.T) {
+	erc721 := `[{"type":"event","name":"Transfer","inputs":[{"name":"from","type":"address","indexed":true},{"name":"to","type":"address","indexed":true},{"name":"tokenId","type":"uint256","indexed":true}],"anonymous":false}]`
+	erc20 := `[{"type":"event","name":"Transfer","inputs":[{"name":"from","type":"address","indexed":true},{"name":"to","type":"address","indexed":true},{"name":"value","type":"uint256","indexed":false}],"anonymous":false}]`
+	defs := defsFrom(t, erc721, erc20)
+	topic0 := base.HexToHash(defs[0].Encoding)
+	one := base.HexToHash("0x01")
+	if got := chooseEvent(defs, []base.Hash{topic0, one}, "0x"); got != nil {
+		t.Errorf("no definition fits one indexed topic and no data; got %v", got.Name)
+	}
+	if got := chooseEvent(defs, []base.Hash{topic0, one, one}, "0xzz"); got != nil {
+		t.Errorf("data that is not hex fits nothing")
+	}
+}
