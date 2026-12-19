@@ -85,13 +85,14 @@ func (abiMap *SelectorSyncMap) GetValues(encoding string) []*types.Function {
 }
 
 // SetValue makes the definition the preferred one for its encoding, keeping the others behind it.
-// It is used for a contract's own ABI, which is the most specific source.
+// Decoding never uses it: there the known set is frozen and first (see AddValue).
 func (abiMap *SelectorSyncMap) SetValue(encoding string, function *types.Function) {
 	abiMap.insert(encoding, function, true)
 }
 
-// AddValue adds the definition after those already held for its encoding. It is used for the
-// known ABI files, which load in order of preference.
+// AddValue adds the definition after those already held for its encoding. Decoding uses it for
+// every source: the known set comes first and is never overridden, then each contract ABI met
+// in the run, in the order met, serving every contract with the same encoding.
 func (abiMap *SelectorSyncMap) AddValue(encoding string, function *types.Function) {
 	abiMap.insert(encoding, function, false)
 }

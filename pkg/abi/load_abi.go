@@ -88,9 +88,11 @@ func LoadContractAbi(conn *rpc.Connection, address base.Address, abiMap *Selecto
 	return nil
 }
 
-// parseAbiIntoMap reads a contract's own ABI. Its definitions become the preferred ones.
+// parseAbiIntoMap reads a contract's own ABI (a local file or a download). Its definitions join
+// behind the known set and behind any met earlier in the run, and serve every contract: known is
+// never overridden, and the first definition met for an encoding stays ahead of later ones.
 func parseAbiIntoMap(reader io.Reader, abiMap *SelectorSyncMap) (err error) {
-	return parseAbiWith(reader, abiMap.SetValue)
+	return parseAbiWith(reader, abiMap.AddValue)
 }
 
 func parseAbiWith(reader io.Reader, put func(string, *types.Function)) (err error) {
@@ -247,9 +249,10 @@ func loadAbiFromAddress(conn *rpc.Connection, address base.Address, abiMap *Sele
 			return err
 		}
 
+		// A cached contract ABI joins behind known and earlier definitions, as a fresh one does
 		for _, function := range loadedAbis {
 			function.Normalize()
-			abiMap.SetValue(function.Encoding, &function)
+			abiMap.AddValue(function.Encoding, &function)
 		}
 
 		return nil

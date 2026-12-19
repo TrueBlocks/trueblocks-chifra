@@ -1,10 +1,13 @@
 package abi
 
 import (
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ethereum/go-ethereum/crypto"
 )
 
 // Two definitions share selector 0xa9059cbb (transfer(address,uint256)): the first returns
@@ -102,23 +105,54 @@ func Test_KnownTable_Events(t *testing.T) {
 	}
 }
 
-func Test_KnownTable_ContractAbiGoesFirst(t *testing.T) {
+// Known is frozen and first. A contract's ABI adds its definitions behind known and behind
+// anything met earlier in the run, and they serve every contract: a code known lacks, learned from
+// the first contract that has it, decodes all later contracts with that code.
+func Test_KnownTable_EncounteredGoesBehind(t *testing.T) {
 	table, _ := buildTestTable(t)
 	abiMap := &SelectorSyncMap{}
 	abiMap.attachKnown(table)
 
-	// A contract's own ABI arrives before anyone asked for transfer: known still joins behind it
-	own := `[{"type":"function","name":"transfer","inputs":[{"name":"dst","type":"address"},{"name":"wad","type":"uint256"}],"outputs":[{"name":"","type":"bool"}],"stateMutability":"nonpayable"}]`
-	if err := parseAbiIntoMap(strings.NewReader(own), abiMap); err != nil {
-		t.Fatal(err)
+	// The first contract relabels a known function and brings swap, which known lacks
+	first := `[
+{"type":"function","name":"transfer","inputs":[{"name":"dst","type":"address"},{"name":"wad","type":"uint256"}],"outputs":[{"name":"","type":"bool"}],"stateMutability":"nonpayable"},
+{"type":"function","name":"swap","inputs":[{"name":"amountIn","type":"uint256"},{"name":"amountOut","type":"uint256"}],"outputs":[],"stateMutability":"nonpayable"}
+]`
+	// A later, unrelated contract has swap with other labels
+	second := `[
+{"type":"function","name":"swap","inputs":[{"name":"a","type":"uint256"},{"name":"b","type":"uint256"}],"outputs":[],"stateMutability":"nonpayable"}
+]`
+	for _, contractAbi := range []string{first, second} {
+		if err := parseAbiIntoMap(strings.NewReader(contractAbi), abiMap); err != nil {
+			t.Fatal(err)
+		}
 	}
-	list := abiMap.GetValues("0xa9059cbb")
-	if len(list) != 3 {
-		t.Fatalf("got %d definitions; want the contract's plus the two known", len(list))
+
+	transfer := abiMap.GetValues("0xa9059cbb")
+	if len(transfer) != 3 {
+		t.Fatalf("got %d definitions for transfer; want the two known plus the contract's", len(transfer))
 	}
-	if list[0].Inputs[0].Name != "dst" {
-		t.Errorf("contract's own definition is not first: %s", list[0].Inputs[0].Name)
+	if transfer[0].Inputs[0].Name != "to" || len(transfer[0].Outputs) != 1 {
+		t.Errorf("known is not first: %s", transfer[0].Inputs[0].Name)
 	}
+	if transfer[1].Inputs[0].Name != "to" || len(transfer[1].Outputs) != 0 {
+		t.Errorf("known's second definition is not second: %s", transfer[1].Inputs[0].Name)
+	}
+	if transfer[2].Inputs[0].Name != "dst" {
+		t.Errorf("contract's definition is not behind known: %s", transfer[2].Inputs[0].Name)
+	}
+
+	swap := abiMap.GetValues("0x" + hexSelector("swap(uint256,uint256)"))
+	if len(swap) != 2 {
+		t.Fatalf("got %d definitions for swap; want both contracts'", len(swap))
+	}
+	if swap[0].Inputs[0].Name != "amountIn" || swap[1].Inputs[0].Name != "a" {
+		t.Errorf("swap order: got %s then %s; want the first contract's, then the second's", swap[0].Inputs[0].Name, swap[1].Inputs[0].Name)
+	}
+}
+
+func hexSelector(signature string) string {
+	return hex.EncodeToString(crypto.Keccak256([]byte(signature))[:4])
 }
 
 func Test_KnownTable_ListsEverything(t *testing.T) {
