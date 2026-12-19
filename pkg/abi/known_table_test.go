@@ -1,0 +1,157 @@
+package abi
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Two definitions share selector 0xa9059cbb (transfer(address,uint256)): the first returns
+// bool, the second returns nothing. Transfer is an event. approve is a second selector.
+const tableFirst = `[
+{"type":"function","name":"transfer","inputs":[{"name":"to","type":"address"},{"name":"value","type":"uint256"}],"outputs":[{"name":"","type":"bool"}],"stateMutability":"nonpayable"},
+{"type":"event","name":"Transfer","anonymous":false,"inputs":[{"name":"from","type":"address","indexed":true},{"name":"to","type":"address","indexed":true},{"name":"value","type":"uint256","indexed":false}]},
+{"type":"function","name":"approve","inputs":[{"name":"spender","type":"address"},{"name":"value","type":"uint256"}],"outputs":[{"name":"","type":"bool"}],"stateMutability":"nonpayable"}
+]`
+
+const tableSecond = `[
+{"type":"function","name":"transfer","inputs":[{"name":"to","type":"address"},{"name":"value","type":"uint256"}],"outputs":[],"stateMutability":"nonpayable"},
+{"type":"function","name":"transfer","inputs":[{"name":"to","type":"address"},{"name":"value","type":"uint256"}],"outputs":[{"name":"","type":"bool"}],"stateMutability":"nonpayable"}
+]`
+
+func writeTableFiles(t *testing.T) []string {
+	t.Helper()
+	dir := t.TempDir()
+	paths := []string{filepath.Join(dir, "a.json"), filepath.Join(dir, "b.json")}
+	for i, text := range []string{tableFirst, tableSecond} {
+		if err := os.WriteFile(paths[i], []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return paths
+}
+
+func buildTestTable(t *testing.T) (*knownTable, []byte) {
+	t.Helper()
+	entries, err := collectKnownEntries(writeTableFiles(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := buildKnownTable(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := openKnownTable(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return table, data
+}
+
+func Test_KnownTable_Layout(t *testing.T) {
+	table, data := buildTestTable(t)
+	// The exact duplicate in the second file is dropped: three functions, one event
+	if table.nFuncs != 3 || table.nEvents != 1 {
+		t.Fatalf("got %d functions and %d events; want 3 and 1", table.nFuncs, table.nEvents)
+	}
+	if table.textAt != knownHeaderSize+3*knownFuncEntrySize+1*knownEventEntrySize {
+		t.Errorf("text starts at %d", table.textAt)
+	}
+	if len(data) <= table.textAt {
+		t.Errorf("no text region")
+	}
+	if got := len(table.encodings()); got != 3 {
+		t.Errorf("got %d distinct encodings; want 3", got)
+	}
+}
+
+func Test_KnownTable_AlternativesKeepOrder(t *testing.T) {
+	table, _ := buildTestTable(t)
+	abiMap := &SelectorSyncMap{}
+	abiMap.attachKnown(table)
+
+	list := abiMap.GetValues("0xa9059cbb")
+	if len(list) != 2 {
+		t.Fatalf("got %d definitions for transfer; want 2", len(list))
+	}
+	if len(list[0].Outputs) != 1 || len(list[1].Outputs) != 0 {
+		t.Errorf("order lost: first has %d outputs, second %d; want 1 then 0", len(list[0].Outputs), len(list[1].Outputs))
+	}
+	if abiMap.GetValue("0x095ea7b3") == nil {
+		t.Errorf("approve not found")
+	}
+	if abiMap.GetValue("0x12345678") != nil {
+		t.Errorf("found a definition for an unknown selector")
+	}
+}
+
+func Test_KnownTable_Events(t *testing.T) {
+	table, _ := buildTestTable(t)
+	abiMap := &SelectorSyncMap{}
+	abiMap.attachKnown(table)
+
+	topic := "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+	event := abiMap.GetValue(topic)
+	if event == nil || event.Name != "Transfer" || event.FunctionType != "event" {
+		t.Fatalf("Transfer event not found: %+v", event)
+	}
+	// A four-byte lookup never reaches the event table
+	if abiMap.GetValue(topic[:10]) != nil {
+		t.Errorf("a four-byte prefix of a topic found a definition")
+	}
+}
+
+func Test_KnownTable_ContractAbiGoesFirst(t *testing.T) {
+	table, _ := buildTestTable(t)
+	abiMap := &SelectorSyncMap{}
+	abiMap.attachKnown(table)
+
+	// A contract's own ABI arrives before anyone asked for transfer: known still joins behind it
+	own := `[{"type":"function","name":"transfer","inputs":[{"name":"dst","type":"address"},{"name":"wad","type":"uint256"}],"outputs":[{"name":"","type":"bool"}],"stateMutability":"nonpayable"}]`
+	if err := parseAbiIntoMap(strings.NewReader(own), abiMap); err != nil {
+		t.Fatal(err)
+	}
+	list := abiMap.GetValues("0xa9059cbb")
+	if len(list) != 3 {
+		t.Fatalf("got %d definitions; want the contract's plus the two known", len(list))
+	}
+	if list[0].Inputs[0].Name != "dst" {
+		t.Errorf("contract's own definition is not first: %s", list[0].Inputs[0].Name)
+	}
+}
+
+func Test_KnownTable_ListsEverything(t *testing.T) {
+	table, _ := buildTestTable(t)
+	abiMap := &SelectorSyncMap{}
+	abiMap.attachKnown(table)
+	if got := len(abiMap.Keys()); got != 3 {
+		t.Errorf("Keys gave %d encodings; want 3", got)
+	}
+	if got := len(abiMap.Values()); got != 4 {
+		t.Errorf("Values gave %d definitions; want 4", got)
+	}
+}
+
+func Test_KnownTable_RejectsOtherFiles(t *testing.T) {
+	_, data := buildTestTable(t)
+	cases := map[string][]byte{
+		"empty":         {},
+		"short":         data[:10],
+		"old format":    append([]byte{0, 0, 0, 0, 0, 0, 0, 0}, data[8:]...),
+		"other version": otherVersion(data),
+		"cut text":      data[:len(data)-5],
+	}
+	for name, bad := range cases {
+		if _, err := openKnownTable(bad); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// otherVersion returns a copy of the file as if another version of chifra had written it
+func otherVersion(data []byte) []byte {
+	bad := append([]byte{}, data...)
+	bad[4] ^= 0xff
+	return bad
+}

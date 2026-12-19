@@ -1,10 +1,7 @@
 package abi
 
 import (
-	"bufio"
 	"bytes"
-	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -101,29 +98,15 @@ func parseAbiWith(reader io.Reader, put func(string, *types.Function)) (err erro
 	if err != nil {
 		return
 	}
-	// The whole file must parse, as before; a broken file adds nothing
-	if _, err = abi.JSON(bytes.NewReader(data)); err != nil {
-		return
-	}
-
-	// Add the definitions in file order. The parsed ABI keeps them in maps, whose order changes
+	// Add the definitions in file order. A parsed ABI keeps them in maps, whose order changes
 	// from run to run, and order matters: the first definition of an encoding is preferred.
-	var entries []json.RawMessage
-	if err = json.Unmarshal(data, &entries); err != nil {
+	entries, err := abiFileEntries(data)
+	if err != nil {
 		return
 	}
 	for _, entry := range entries {
-		one, err := abi.JSON(bytes.NewReader(append(append([]byte{'['}, entry...), ']')))
-		if err != nil {
-			continue // an entry chifra does not use (a constructor, an error, ...)
-		}
-		for _, method := range one.Methods {
-			function := types.FunctionFromAbiMethod(&method)
+		if function := parseAbiEntry(entry); function != nil {
 			put(function.Encoding, function)
-		}
-		for _, ethEvent := range one.Events {
-			event := types.FunctionFromAbiEvent(&ethEvent)
-			put(event.Encoding, event)
 		}
 	}
 	return nil
@@ -148,524 +131,6 @@ func loadAbiFromKnownFile(filePath string, abiMap *SelectorSyncMap) (err error) 
 // downloaded or cached ABI.
 func LoadKnownAbiFile(relPath string, abiMap *SelectorSyncMap) error {
 	return loadAbiFromKnownFile(PathToKnownAbis(relPath), abiMap)
-}
-
-// readCString reads cString structure from reader. It has different signature than
-// the rest of `read*` functions in this package, to ease reading values into
-// other structs' fields
-func readCString(reader *bufio.Reader, str *cString) (err error) {
-	err = binary.Read(reader, binary.LittleEndian, &str.size)
-	if err != nil {
-		return
-	}
-
-	str.content = make([]byte, str.size)
-	err = binary.Read(reader, binary.LittleEndian, str.content)
-	if err != nil {
-		return
-	}
-	return
-}
-
-func readCacheHeader(reader *bufio.Reader, target *cacheHeader) (err error) {
-	err = binary.Read(reader, binary.LittleEndian, &target.deleted)
-	if err != nil {
-		return
-	}
-
-	err = binary.Read(reader, binary.LittleEndian, &target.schema)
-	if err != nil {
-		return
-	}
-
-	err = binary.Read(reader, binary.LittleEndian, &target.showing)
-	if err != nil {
-		return
-	}
-
-	err = readCString(reader, &target.className)
-	if err != nil {
-		return err
-	}
-
-	return
-}
-
-func readAddress(reader *bufio.Reader, target *base.Address) (err error) {
-	str := &cString{}
-	err = readCString(reader, str)
-	if err != nil {
-		return
-	}
-	addr := base.HexToAddress(string(str.content))
-	*target = addr
-	return
-}
-
-type arrayItem interface {
-	~string |
-		base.Hash |
-		base.Address |
-		types.Parameter |
-		types.Function
-}
-
-func writeArray[Item arrayItem](
-	writer *bufio.Writer,
-	items []Item,
-	writeFn func(*bufio.Writer, *Item) (err error),
-) (err error) {
-	itemCount := uint64(len(items))
-	err = binary.Write(writer, binary.LittleEndian, itemCount)
-	if err != nil {
-		return
-	}
-
-	for _, item := range items {
-		err = writeFn(writer, &item)
-		if err != nil {
-			return
-		}
-	}
-	return
-}
-
-// readFromArray converts binary array into slice of type Item
-func readFromArray[Item arrayItem](
-	reader *bufio.Reader,
-	target *[]Item,
-	readValue func(reader *bufio.Reader) (*Item, error),
-) (err error) {
-	// first, read item count
-	var itemCount uint64 = 0
-	err = binary.Read(reader, binary.LittleEndian, &itemCount)
-	if err != nil {
-		return
-	}
-
-	// make target large enough
-	*target = make([]Item, 0, itemCount)
-	for i := 0; uint64(i) < itemCount; i++ {
-		item, readErr := readValue(reader)
-		if readErr != nil {
-			err = readErr
-			return
-		}
-
-		*target = append(*target, *item)
-	}
-
-	return
-}
-
-// readAbis reads ABI cache (known.bin)
-func readAbis(reader *bufio.Reader) (result []types.Function, err error) {
-	header := &cacheHeader{}
-	if err = readCacheHeader(reader, header); err != nil {
-		return
-	}
-	if err = validateHeader(header); err != nil {
-		return
-	}
-
-	// This address is always empty
-	var address base.Address
-	if err = readAddress(reader, &address); err != nil {
-		return
-	}
-	err = readFromArray(reader, &result, readFunction)
-
-	return
-}
-
-func readParameter(reader *bufio.Reader) (param *types.Parameter, err error) {
-	param = &types.Parameter{}
-	header := &cacheHeader{}
-	err = readCacheHeader(reader, header)
-	if err != nil {
-		return
-	}
-	err = validateHeader(header)
-	if err != nil {
-		return
-	}
-
-	err = readString(reader, &param.ParameterType)
-	if err != nil {
-		return
-	}
-
-	err = readString(reader, &param.Name)
-	if err != nil {
-		return
-	}
-
-	err = readString(reader, &param.StrDefault)
-	if err != nil {
-		return
-	}
-
-	var jsonValue string
-	if err = readString(reader, &jsonValue); err != nil {
-		return
-	}
-	if err = json.Unmarshal([]byte(jsonValue), &param.Value); err != nil {
-		return
-	}
-
-	err = binary.Read(reader, binary.LittleEndian, &param.Indexed)
-	if err != nil {
-		return
-	}
-
-	err = readString(reader, &param.InternalType)
-	if err != nil {
-		return
-	}
-
-	err = readFromArray(reader, &param.Components, readParameter)
-	if err != nil {
-		return
-	}
-
-	unused1 := false
-	err = binary.Read(reader, binary.LittleEndian, &unused1)
-	if err != nil {
-		return
-	}
-
-	unused2 := uint64(0)
-	err = binary.Read(reader, binary.LittleEndian, &unused2)
-	if err != nil {
-		return
-	}
-
-	return
-}
-
-// Not sure this is right.
-var minimumCacheVersion = uint64(41000)
-
-func validateHeader(header *cacheHeader) error {
-	if header.schema < minimumCacheVersion {
-		return errors.New("invalid schema")
-	}
-	return nil
-}
-
-type cString struct {
-	size    uint64
-	content []byte
-}
-type cacheHeader struct {
-	deleted   uint64
-	schema    uint64
-	showing   uint64
-	className cString
-}
-
-func readString(reader *bufio.Reader, target *string) (err error) {
-	str := &cString{}
-	err = readCString(reader, str)
-	if err != nil {
-		return
-	}
-	s := string(str.content)
-	*target = s
-	return
-}
-
-func readFunction(reader *bufio.Reader) (function *types.Function, err error) {
-	function = &types.Function{}
-	header := &cacheHeader{}
-	err = readCacheHeader(reader, header)
-	if err != nil {
-		return
-	}
-	err = validateHeader(header)
-	if err != nil {
-		return
-	}
-
-	err = readString(reader, &function.Name)
-	if err != nil {
-		return
-	}
-
-	err = readString(reader, &function.FunctionType)
-	if err != nil {
-		return
-	}
-
-	var unused string
-	err = readString(reader, &unused)
-	if err != nil {
-		return
-	}
-
-	err = binary.Read(reader, binary.LittleEndian, &function.Anonymous)
-	if err != nil {
-		return
-	}
-
-	err = binary.Read(reader, binary.LittleEndian, &function.Constant)
-	if err != nil {
-		return
-	}
-
-	err = readString(reader, &function.StateMutability)
-	if err != nil {
-		return
-	}
-
-	err = readString(reader, &function.Signature)
-	if err != nil {
-		return
-	}
-
-	err = readString(reader, &function.Encoding)
-	if err != nil {
-		return
-	}
-
-	err = readFromArray(reader, &function.Inputs, readParameter)
-	if err != nil {
-		return
-	}
-
-	err = readFromArray(reader, &function.Outputs, readParameter)
-	if err != nil {
-		return
-	}
-
-	return
-}
-
-// getAbis reads all ABIs stored in the cache
-func getAbis(chain string) ([]types.Function, error) {
-	fullPath := PathToAbisCache(chain, "known.bin")
-	if f, err := os.OpenFile(fullPath, os.O_RDONLY, 0); err != nil {
-		return nil, err
-
-	} else {
-		defer f.Close()
-		bufReader := bufio.NewReader(f)
-		abis, err := readAbis(bufReader)
-		if err != nil && !os.IsNotExist(err) {
-			// Remove the file (if it exists). We will re-try next time
-			os.Remove(fullPath)
-		}
-		return abis, err
-	}
-}
-
-// loadCache loads binary cache of known ABIs
-func loadCache(chain string, abiMap *SelectorSyncMap) (loaded bool) {
-	functions, cacheErr := getAbis(chain)
-	// We can ignore cache error
-	if cacheErr != nil {
-		return
-	}
-
-	// The cache holds each encoding's definitions in order of preference; keep that order
-	for _, function := range functions {
-		function.Normalize()
-		abiMap.AddValue(function.Encoding, &function)
-	}
-
-	return true
-}
-
-func writeString(writer *bufio.Writer, str *string) (err error) {
-	err = binary.Write(writer, binary.LittleEndian, uint64(len(*str)))
-	if err != nil {
-		return
-	}
-	err = binary.Write(writer, binary.LittleEndian, []byte(*str))
-	if err != nil {
-		return
-	}
-	return
-}
-
-func writeDefaultHeader(writer *bufio.Writer, className string) (err error) {
-	err = binary.Write(writer, binary.LittleEndian, uint64(0))
-	if err != nil {
-		return
-	}
-	err = binary.Write(writer, binary.LittleEndian, uint64(41000))
-	if err != nil {
-		return
-	}
-	err = binary.Write(writer, binary.LittleEndian, uint64(1))
-	if err != nil {
-		return
-	}
-
-	err = writeString(writer, &className)
-	if err != nil {
-		return
-	}
-	return
-}
-
-func writeFunction(writer *bufio.Writer, function *types.Function) (err error) {
-	err = writeDefaultHeader(writer, "CFunction")
-	if err != nil {
-		return
-	}
-
-	err = writeString(writer, &function.Name)
-	if err != nil {
-		return
-	}
-
-	err = writeString(writer, &function.FunctionType)
-	if err != nil {
-		return
-	}
-
-	var unused string
-	err = writeString(writer, &unused)
-	if err != nil {
-		return
-	}
-
-	err = binary.Write(writer, binary.LittleEndian, &function.Anonymous)
-	if err != nil {
-		return
-	}
-
-	err = binary.Write(writer, binary.LittleEndian, &function.Constant)
-	if err != nil {
-		return
-	}
-
-	err = writeString(writer, &function.StateMutability)
-	if err != nil {
-		return
-	}
-
-	err = writeString(writer, &function.Signature)
-	if err != nil {
-		return
-	}
-
-	err = writeString(writer, &function.Encoding)
-	if err != nil {
-		return
-	}
-
-	err = writeArray(writer, function.Inputs, writeParameter)
-	if err != nil {
-		return
-	}
-
-	err = writeArray(writer, function.Outputs, writeParameter)
-	if err != nil {
-		return
-	}
-
-	return
-}
-
-func writeParameter(writer *bufio.Writer, param *types.Parameter) (err error) {
-	err = writeDefaultHeader(writer, "CParameter")
-	if err != nil {
-		return
-	}
-
-	err = writeString(writer, &param.ParameterType)
-	if err != nil {
-		return
-	}
-
-	err = writeString(writer, &param.Name)
-	if err != nil {
-		return
-	}
-
-	err = writeString(writer, &param.StrDefault)
-	if err != nil {
-		return
-	}
-
-	jsonValue, err := json.Marshal(&param.Value)
-	if err != nil {
-		return
-	}
-	strValue := string(jsonValue)
-	if err = writeString(writer, &strValue); err != nil {
-		return
-	}
-
-	err = binary.Write(writer, binary.LittleEndian, &param.Indexed)
-	if err != nil {
-		return
-	}
-
-	err = writeString(writer, &param.InternalType)
-	if err != nil {
-		return
-	}
-
-	err = writeArray(writer, param.Components, writeParameter)
-	if err != nil {
-		return
-	}
-
-	unused1 := false
-	err = binary.Write(writer, binary.LittleEndian, &unused1)
-	if err != nil {
-		return
-	}
-
-	unused2 := uint64(0)
-	err = binary.Write(writer, binary.LittleEndian, &unused2)
-	if err != nil {
-		return
-	}
-
-	return
-}
-
-func writeAddress(writer *bufio.Writer, address *base.Address) (err error) {
-	value := address.Hex()[:2] + strings.ToLower(address.Hex()[2:])
-	if value == "0x0000000000000000000000000000000000000000" {
-		value = "0x0"
-		return writeString(writer, &value)
-	}
-	return writeString(writer, &value)
-}
-
-// writeAbis writes ABI cache (known.bin)
-func writeAbis(writer *bufio.Writer, abis []types.Function) (err error) {
-	err = writeDefaultHeader(writer, "CAbi")
-	if err != nil {
-		return
-	}
-
-	// This address is always empty
-	address := base.Address{}
-	if err = writeAddress(writer, &address); err != nil {
-		return
-	}
-	err = writeArray(writer, abis, writeFunction)
-	return
-}
-
-// setAbis writes ABIs to the cache
-func setAbis(chain string, abis []types.Function) (err error) {
-	buf := bytes.Buffer{}
-	writer := bufio.NewWriter(&buf)
-	if err = writeAbis(writer, abis); err != nil {
-		return err
-	}
-	if err = writer.Flush(); err != nil {
-		return err
-	}
-
-	return replaceFileContents(PathToAbisCache(chain, "known.bin"), buf.Bytes())
 }
 
 // replaceFileContents writes data as the whole of the file. It locks the file so two processes
@@ -712,9 +177,14 @@ func (abiMap *SelectorSyncMap) LoadKnownAbis(chain string) (err error) {
 		return
 	}
 
+	cachePath := PathToAbisCache(chain, "known.bin")
 	if useCache {
-		if loaded := loadCache(chain, abiMap); loaded {
-			return
+		// One read of the whole file; a file in an older format or a damaged one is rebuilt
+		if data, readErr := os.ReadFile(cachePath); readErr == nil {
+			if table, openErr := openKnownTable(data); openErr == nil {
+				abiMap.attachKnown(table)
+				return nil
+			}
 		}
 	}
 
@@ -722,16 +192,20 @@ func (abiMap *SelectorSyncMap) LoadKnownAbis(chain string) (err error) {
 	if err != nil {
 		return
 	}
-
-	for _, filePath := range paths {
-		loadErr := loadAbiFromKnownFile(filePath, abiMap)
-		if loadErr != nil {
-			return fmt.Errorf("%s: %w", filePath, loadErr)
-		}
+	entries, err := collectKnownEntries(paths)
+	if err != nil {
+		return
 	}
-
-	toCache := abiMap.Values()
-	return setAbis(chain, toCache)
+	data, err := buildKnownTable(entries)
+	if err != nil {
+		return
+	}
+	table, err := openKnownTable(data)
+	if err != nil {
+		return
+	}
+	abiMap.attachKnown(table)
+	return replaceFileContents(cachePath, data)
 }
 
 func getKnownAbiPaths() (filePaths []string, err error) {

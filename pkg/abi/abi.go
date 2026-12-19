@@ -16,7 +16,58 @@ import (
 // order and keeps the first that fits the data exactly (see pkg/articulate).
 type SelectorSyncMap struct {
 	sync.Map
-	mu sync.Mutex // serializes changes to a list; reads take a copy
+	mu     sync.Mutex  // serializes changes to a list; reads take a copy
+	known  *knownTable // the known set (known.bin), asked once per encoding
+	pulled sync.Map    // encodings whose known definitions are already in the map
+}
+
+// attachKnown makes the known set available. Its definitions for an encoding join the map the
+// first time that encoding is asked for or added to, behind any definitions already held.
+func (abiMap *SelectorSyncMap) attachKnown(table *knownTable) {
+	abiMap.mu.Lock()
+	defer abiMap.mu.Unlock()
+	abiMap.known = table
+}
+
+// pullKnown brings the known definitions for the encoding into the map, once
+func (abiMap *SelectorSyncMap) pullKnown(encoding string) {
+	if _, done := abiMap.pulled.Load(encoding); done {
+		return
+	}
+	abiMap.mu.Lock()
+	defer abiMap.mu.Unlock()
+	if abiMap.known == nil {
+		return
+	}
+	if _, done := abiMap.pulled.Load(encoding); done {
+		return
+	}
+	for _, text := range abiMap.known.lookup(encoding) {
+		if function := parseAbiEntry(text); function != nil {
+			abiMap.insertLocked(encoding, function, false)
+		}
+	}
+	abiMap.pulled.Store(encoding, true)
+}
+
+// pullAllKnown brings every known definition into the map, for callers that list them all
+func (abiMap *SelectorSyncMap) pullAllKnown() {
+	abiMap.mu.Lock()
+	table := abiMap.known
+	abiMap.mu.Unlock()
+	if table == nil {
+		return
+	}
+	for _, encoding := range table.encodings() {
+		abiMap.pullKnown(encoding)
+	}
+}
+
+func (abiMap *SelectorSyncMap) loadList(encoding string) []*types.Function {
+	if list, ok := abiMap.Load(encoding); ok {
+		return list.([]*types.Function)
+	}
+	return nil
 }
 
 // GetValue returns the preferred definition for the encoding, or nil
@@ -29,10 +80,8 @@ func (abiMap *SelectorSyncMap) GetValue(encoding string) *types.Function {
 
 // GetValues returns every definition for the encoding, most preferred first
 func (abiMap *SelectorSyncMap) GetValues(encoding string) []*types.Function {
-	if list, ok := abiMap.Load(encoding); ok {
-		return list.([]*types.Function)
-	}
-	return nil
+	abiMap.pullKnown(encoding)
+	return abiMap.loadList(encoding)
 }
 
 // SetValue makes the definition the preferred one for its encoding, keeping the others behind it.
@@ -48,10 +97,15 @@ func (abiMap *SelectorSyncMap) AddValue(encoding string, function *types.Functio
 }
 
 func (abiMap *SelectorSyncMap) insert(encoding string, function *types.Function, first bool) {
+	abiMap.pullKnown(encoding)
 	abiMap.mu.Lock()
 	defer abiMap.mu.Unlock()
+	abiMap.insertLocked(encoding, function, first)
+}
+
+func (abiMap *SelectorSyncMap) insertLocked(encoding string, function *types.Function, first bool) {
 	key := definitionKey(function)
-	old := abiMap.GetValues(encoding)
+	old := abiMap.loadList(encoding)
 	list := make([]*types.Function, 0, len(old)+1)
 	if first {
 		list = append(list, function)
@@ -96,6 +150,7 @@ func writeParams(sb *strings.Builder, open string, params []types.Parameter) {
 }
 
 func (abiMap *SelectorSyncMap) Count() int64 {
+	abiMap.pullAllKnown()
 	var cnt atomic.Int64
 	countFunc := func(k any, b any) bool {
 		_ = k

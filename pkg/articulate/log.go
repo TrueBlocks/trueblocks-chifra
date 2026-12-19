@@ -10,28 +10,11 @@ import (
 )
 
 // ArticulateLog articulates a log by attaching the Articulated log structure if the ABI is found.
-func (abiCache *AbiCache) ArticulateLog(log *types.Log) error {
-	if found, err := articulateLogFromMap(log, &abiCache.AbiMap); err != nil {
-		return abiCache.returnError(err)
-
-	} else if found != nil {
-		log.ArticulatedLog = found
-		return nil
-
-	} else {
-		address := log.Address
-		usable, err := abiCache.abiUsable(address, log.BlockNumber, true)
-		if err != nil {
-			return abiCache.returnError(err)
-		}
-
-		if usable {
-			if log.ArticulatedLog, err = articulateLogFromMap(log, &abiCache.AbiMap); err != nil {
-				return abiCache.returnError(err)
-			}
-		}
-		return nil
-	}
+func (abiCache *AbiCache) ArticulateLog(log *types.Log) (err error) {
+	log.ArticulatedLog, err = abiCache.decodeRecord(log.Address, log.BlockNumber, true, func() (*types.Function, error) {
+		return articulateLogFromMap(log, &abiCache.AbiMap)
+	})
+	return abiCache.returnError(err)
 }
 
 func articulateLogFromMap(log *types.Log, abiMap *abi.SelectorSyncMap) (*types.Function, error) {

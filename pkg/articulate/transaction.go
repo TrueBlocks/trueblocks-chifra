@@ -6,34 +6,17 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
-func (abiCache *AbiCache) ArticulateTransaction(tx *types.Transaction) error {
-	// TODO: This `Articulate` function is different from the other ones (for Log, etc.) because it
-	// TODO: doesn't try to articulate the transaction by selector first.  It should.  But it doesn't.
-	// TODO: The reason it doesn't is because of conflicting four-bytes (for example, `donate`)
-	// if found, message, err := articulateTx(tx, &abiCache.AbiMap); err != nil {
-	// 	return err
-	//
-	// } else if found != nil {
-	// 	tx.ArticulatedTx = found
-	// 	tx.Message = message
-	//
-	// } else {
-	address := tx.To
-	usable, err := abiCache.abiUsable(address, tx.BlockNumber, len(tx.Input) >= 10)
+func (abiCache *AbiCache) ArticulateTransaction(tx *types.Transaction) (err error) {
+	// The message (input that reads as text) is whatever the last try found; it is empty once a
+	// definition fits.
+	tx.ArticulatedTx, err = abiCache.decodeRecord(tx.To, tx.BlockNumber, len(tx.Input) >= 10, func() (*types.Function, error) {
+		art, message, err := articulateTx(tx, &abiCache.AbiMap)
+		tx.Message = message
+		return art, err
+	})
 	if err != nil {
 		return abiCache.returnError(err)
 	}
-
-	if usable {
-		if tx.ArticulatedTx, tx.Message, err = articulateTx(tx, &abiCache.AbiMap); err != nil {
-			return abiCache.returnError(err)
-		}
-	} else {
-		if message, ok := decode.ArticulateString(tx.Input); ok {
-			tx.Message = message
-		}
-	}
-	// }
 
 	if err = abiCache.ArticulateReceipt(tx.Receipt); err != nil {
 		return abiCache.returnError(err)

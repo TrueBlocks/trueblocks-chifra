@@ -7,29 +7,10 @@ import (
 )
 
 func (abiCache *AbiCache) ArticulateTrace(trace *types.Trace) (err error) {
-	found, err := articulateTrace(trace, &abiCache.AbiMap)
-	if err != nil {
-		return abiCache.returnError(err)
-
-	} else if found != nil {
-		trace.ArticulatedTrace = found
-		return nil
-
-	} else {
-		address := trace.Action.To
-		usable, err := abiCache.abiUsable(address, trace.BlockNumber, len(trace.Action.Input) >= 10)
-		if err != nil {
-			return abiCache.returnError(err)
-		}
-
-		if usable {
-			if trace.ArticulatedTrace, err = articulateTrace(trace, &abiCache.AbiMap); err != nil {
-				return abiCache.returnError(err)
-			}
-		}
-
-		return nil
-	}
+	trace.ArticulatedTrace, err = abiCache.decodeRecord(trace.Action.To, trace.BlockNumber, len(trace.Action.Input) >= 10, func() (*types.Function, error) {
+		return articulateTrace(trace, &abiCache.AbiMap)
+	})
+	return abiCache.returnError(err)
 }
 
 func articulateTrace(trace *types.Trace, abiMap *abi.SelectorSyncMap) (articulated *types.Function, err error) {
