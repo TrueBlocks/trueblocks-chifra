@@ -267,12 +267,30 @@ func (s *Parameter) EnsureCalcs(p *ModelProps, fieldFilter []string) error {
 // EXISTING_CODE
 //
 
-// DisplayName returns parameter name if defined, or a default name "val_" + index
+// DisplayName returns parameter name if defined, or a default name "val_" + index. Some ABI files
+// spell out ret_N or val_N as the name; those are no name, so one label is used everywhere.
 func (s *Parameter) DisplayName(index int) string {
-	if s.Name != "" {
+	if s.Name != "" && !isPlaceholderName(s.Name) {
 		return s.Name
 	}
 	return "val_" + fmt.Sprint(index)
+}
+
+// isPlaceholderName reports whether name is ret_ or val_ followed only by digits
+func isPlaceholderName(name string) bool {
+	rest, ok := strings.CutPrefix(name, "ret_")
+	if !ok {
+		rest, ok = strings.CutPrefix(name, "val_")
+	}
+	if !ok || rest == "" {
+		return false
+	}
+	for _, c := range rest {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func parametersToMap(params []Parameter) (result map[string]any) {
