@@ -36,14 +36,14 @@ func FindAbiFunction(mode findMode, identifier string, arguments []*parser.Contr
 			compatible := false
 			for index, input := range function.Inputs {
 				argument := arguments[index]
-				if input.InternalType == "string" && argument.String == nil {
+				if input.ParameterType == "string" && argument.String == nil {
 					break
 				}
-				if input.InternalType == "bool" && argument.Boolean == nil {
+				if input.ParameterType == "bool" && argument.Boolean == nil {
 					break
 				}
 				// address in parsed into argument.Hex.Address
-				if input.InternalType == "address" {
+				if input.ParameterType == "address" {
 					// if both ways of finding an address are empty, break
 					if argument.EnsAddr == nil && (argument.Hex == nil || argument.Hex.Address == nil) {
 						break
@@ -51,9 +51,9 @@ func FindAbiFunction(mode findMode, identifier string, arguments []*parser.Contr
 				}
 				// bytes32, array and tuples of any kind are only support via
 				// hashes. Hashes are parsed into argument.Hex.String
-				if input.InternalType == "bytes32" ||
-					strings.Contains(input.InternalType, "[") ||
-					strings.Contains(input.InternalType, "(") {
+				if input.ParameterType == "bytes32" ||
+					strings.Contains(input.ParameterType, "[") ||
+					strings.HasPrefix(input.ParameterType, "tuple") {
 					if argument.Hex == nil {
 						break
 					}
@@ -63,7 +63,7 @@ func FindAbiFunction(mode findMode, identifier string, arguments []*parser.Contr
 				}
 
 				// we use strings.Contains here, because all integers are parsed into argument.Number
-				if strings.Contains(input.InternalType, "int") && argument.Number == nil {
+				if strings.Contains(input.ParameterType, "int") && argument.Number == nil {
 					break
 				}
 

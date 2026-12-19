@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
@@ -395,13 +396,9 @@ func FunctionFromAbiMethod(ethMethod *abi.Method) *Function {
 func argumentsToParameters(args []abi.Argument) (result []Parameter) {
 	result = make([]Parameter, len(args))
 	for index, arg := range args {
-		result[index] = Parameter{
-			ParameterType: arg.Type.String(),
-			Name:          arg.Name,
-			Indexed:       arg.Indexed,
-			InternalType:  getInternalType(&arg.Type),
-			Components:    argumentTypesToParameters(arg.Type.TupleElems),
-		}
+		result[index] = typeToParameter(&arg.Type)
+		result[index].Name = arg.Name
+		result[index].Indexed = arg.Indexed
 	}
 	return
 }
@@ -414,18 +411,41 @@ func getInternalType(abiType *abi.Type) (result string) {
 	return
 }
 
-// argumentTypesToParameters is similar to argumentsToParameters, but for
-// recursive types
-func argumentTypesToParameters(argTypes []*abi.Type) (result []Parameter) {
-	result = make([]Parameter, len(argTypes))
-	for index, argType := range argTypes {
-		result[index] = Parameter{
-			ParameterType: argType.String(),
-			InternalType:  getInternalType(argType),
-			Components:    argumentTypesToParameters(argType.TupleElems),
-		}
+// typeToParameter describes a type the way an ABI file does: a structure is "tuple" ("tuple[]" for
+// a list of them, "tuple[3]" for a fixed number) and lists its fields, each with its name, at every
+// level. go-ethereum keeps a list's fields on the list's element type, so lists are followed down.
+func typeToParameter(abiType *abi.Type) Parameter {
+	typeName, components := abiTypeName(abiType)
+	internalType := getInternalType(abiType)
+	if components != nil {
+		// Solidity's own name for a structure (struct Foo.Bar[]) is not kept by go-ethereum, and
+		// the fields say everything; print none rather than a made-up one
+		internalType = ""
 	}
-	return
+	return Parameter{
+		ParameterType: typeName,
+		InternalType:  internalType,
+		Components:    components,
+	}
+}
+
+func abiTypeName(abiType *abi.Type) (string, []Parameter) {
+	switch abiType.T {
+	case abi.TupleTy:
+		components := make([]Parameter, len(abiType.TupleElems))
+		for i, elem := range abiType.TupleElems {
+			components[i] = typeToParameter(elem)
+			components[i].Name = abiType.TupleRawNames[i]
+		}
+		return "tuple", components
+	case abi.SliceTy:
+		inner, components := abiTypeName(abiType.Elem)
+		return inner + "[]", components
+	case abi.ArrayTy:
+		inner, components := abiTypeName(abiType.Elem)
+		return inner + "[" + strconv.Itoa(abiType.Size) + "]", components
+	}
+	return abiType.String(), nil
 }
 
 func (s *Function) AbiMethodFromFunction() (ethMethod *abi.Method, err error) {
@@ -485,7 +505,8 @@ func removeUnknownTuples(function *Function) {
 			param := params[i]
 			parameterType := param.ParameterType
 			// Unknown struct
-			if parameterType == "()" || parameterType == "()[]" {
+			if (parameterType == "()" || parameterType == "()[]") ||
+				(strings.HasPrefix(parameterType, "tuple") && len(param.Components) == 0) {
 				params[i].ParameterType = "bytes"
 			}
 		}

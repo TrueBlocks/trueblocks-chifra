@@ -64,7 +64,7 @@ func (s *Parameter) Model(chain, format string, verbose bool, extraOpts map[stri
 		if s.Indexed {
 			order = append(order, "indexed")
 		}
-		if s.ParameterType != s.InternalType {
+		if s.InternalType != "" && s.ParameterType != s.InternalType {
 			order = append(order, "internalType")
 		}
 		if len(s.Components) > 0 {
@@ -115,7 +115,7 @@ func (s *Parameter) CalcMap(p *ModelProps) map[string]any {
 		if s.Indexed {
 			model["indexed"] = s.Indexed
 		}
-		if s.ParameterType != s.InternalType {
+		if s.InternalType != "" && s.ParameterType != s.InternalType {
 			model["internalType"] = s.InternalType
 		}
 		if len(s.Components) > 0 {
