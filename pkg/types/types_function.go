@@ -588,6 +588,10 @@ func (s *Function) Pack(callArguments []any) (packed []byte, err error) {
 // SourceVerified marks a definition taken from the contract's own verified ABI (--strict)
 const SourceVerified = "verified"
 
+// SourceGuess marks a record decoded with a bare signature (a name and input types, no more)
+// because nothing else decoded it: the name is a guess
+const SourceGuess = "guess"
+
 // SourceProxy marks a record aimed at a proxy and decoded with its implementation's ABI. Alone in
 // default mode; appended to the source otherwise (verified-proxy).
 const SourceProxy = "proxy"

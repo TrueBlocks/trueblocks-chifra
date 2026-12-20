@@ -9,7 +9,7 @@ import (
 func (abiCache *AbiCache) ArticulateTransaction(tx *types.Transaction) (err error) {
 	// The message (input that reads as text) is whatever the last try found; it is empty once a
 	// definition fits.
-	tx.ArticulatedTx, err = abiCache.decodeRecord(tx.To, tx.BlockNumber, len(tx.Input) >= 10, func(abiMap *abi.SelectorSyncMap) (*types.Function, error) {
+	tx.ArticulatedTx, err = abiCache.decodeRecord(tx.To, tx.BlockNumber, len(tx.Input) >= 10, callRecord(tx.Input), func(abiMap *abi.SelectorSyncMap) (*types.Function, error) {
 		art, message, err := articulateTx(tx, abiMap)
 		tx.Message = message
 		return art, err

@@ -25,6 +25,8 @@ type AbiCache struct {
 	proxies sync.Map // base.Address -> base.Address
 	// loader reads a contract's ABI from disk or downloads it; nil means abi.LoadContractAbi
 	loader func(base.Address, *abi.SelectorSyncMap) error
+	// guesses are bare signatures, tried only when nothing else decodes a record
+	guesses *abi.GuessTable
 }
 
 func NewAbiCache(conn *rpc.Connection, suppressErrors, loadKnown bool) *AbiCache {
@@ -40,6 +42,7 @@ func NewAbiCache(conn *rpc.Connection, suppressErrors, loadKnown bool) *AbiCache
 	}
 
 	if loadKnown {
+		ret.guesses = abi.LoadGuesses(conn.Chain)
 		if err := ret.AbiMap.LoadKnownAbis(conn.Chain); err != nil {
 			// report error, but continue processing
 			if !suppressErrors {

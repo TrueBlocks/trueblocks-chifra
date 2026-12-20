@@ -7,7 +7,7 @@ import (
 )
 
 func (abiCache *AbiCache) ArticulateTrace(trace *types.Trace) (err error) {
-	trace.ArticulatedTrace, err = abiCache.decodeRecord(trace.Action.To, trace.BlockNumber, len(trace.Action.Input) >= 10, func(abiMap *abi.SelectorSyncMap) (*types.Function, error) {
+	trace.ArticulatedTrace, err = abiCache.decodeRecord(trace.Action.To, trace.BlockNumber, len(trace.Action.Input) >= 10, callRecord(trace.Action.Input), func(abiMap *abi.SelectorSyncMap) (*types.Function, error) {
 		return articulateTrace(trace, abiMap)
 	})
 	return abiCache.returnError(err)

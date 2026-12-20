@@ -2,6 +2,7 @@ package articulate
 
 import (
 	"encoding/hex"
+	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
@@ -9,7 +10,7 @@ import (
 
 // ArticulateLog articulates a log by attaching the Articulated log structure if the ABI is found.
 func (abiCache *AbiCache) ArticulateLog(log *types.Log) (err error) {
-	log.ArticulatedLog, err = abiCache.decodeRecord(log.Address, log.BlockNumber, true, func(abiMap *abi.SelectorSyncMap) (*types.Function, error) {
+	log.ArticulatedLog, err = abiCache.decodeRecord(log.Address, log.BlockNumber, true, logRecord(log), func(abiMap *abi.SelectorSyncMap) (*types.Function, error) {
 		return articulateLogFromMap(log, abiMap)
 	})
 	return abiCache.returnError(err)
@@ -41,4 +42,11 @@ func articulateLogFromMap(log *types.Log, abiMap *abi.SelectorSyncMap) (*types.F
 	}
 
 	return artLog, nil
+}
+
+func logRecord(log *types.Log) record {
+	if len(log.Topics) < 1 {
+		return record{nIndexed: -1}
+	}
+	return record{encoding: "0x" + hex.EncodeToString(log.Topics[0].Bytes()), data: strings.TrimPrefix(log.Data, "0x"), nIndexed: len(log.Topics) - 1}
 }
