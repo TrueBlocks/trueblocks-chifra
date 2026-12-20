@@ -17,6 +17,9 @@ func (abiCache *AbiCache) ArticulateTransaction(tx *types.Transaction) (err erro
 	if err != nil {
 		return abiCache.returnError(err)
 	}
+	if tx.ArticulatedTx != nil {
+		tx.Message = "" // a definition fits, perhaps one found before the last try
+	}
 
 	if err = abiCache.ArticulateReceipt(tx.Receipt); err != nil {
 		return abiCache.returnError(err)
@@ -45,12 +48,15 @@ func articulateTx(tx *types.Transaction, abiMap *abi.SelectorSyncMap) (*types.Fu
 	if len(input) >= 10 {
 		selector = input[:10]
 		inputData := input[10:]
-		found = chooseFunction(abiMap.GetValues(selector), inputData, outputData)
+		var extra, extraOut []byte
+		found, extra, extraOut = chooseFunction(abiMap.GetValues(selector), inputData, outputData)
 		if found != nil {
 			art = found.Clone()
-			if err := ArticulateFunction(art, inputData, outputData); err != nil {
+			if err := ArticulateFunction(art, withoutExtra(inputData, extra), withoutExtra(outputData, extraOut)); err != nil {
 				return found, "", err
 			}
+			art.SetExtraBytes(extra)
+			art.SetExtraOutputBytes(extraOut)
 		}
 	}
 

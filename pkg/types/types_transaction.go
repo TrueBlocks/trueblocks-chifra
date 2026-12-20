@@ -269,6 +269,7 @@ func (s *Transaction) CalcMap(p *ModelProps) map[string]any {
 		if src := s.ArticulatedTx.Source(); src != "" {
 			articulatedTx["source"] = src
 		}
+		addExtraBytes(articulatedTx, s.ArticulatedTx, p.Verbose || p.Format != "json")
 	}
 
 	if p.Format == "json" {
@@ -323,6 +324,7 @@ func (s *Transaction) CalcMap(p *ModelProps) map[string]any {
 					if src := log.ArticulatedLog.Source(); src != "" {
 						articulatedLog["source"] = src
 					}
+					addExtraBytes(articulatedLog, log.ArticulatedLog, p.Verbose || p.Format != "json")
 					logModel["articulatedLog"] = articulatedLog
 				}
 				if name, loaded, found := labelAddress(p.ExtraOpts, log.Address); found {

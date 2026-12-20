@@ -232,6 +232,7 @@ func (s *Slurp) CalcMap(p *ModelProps) map[string]any {
 		if src := s.ArticulatedTx.Source(); src != "" {
 			articulatedTx["source"] = src
 		}
+		addExtraBytes(articulatedTx, s.ArticulatedTx, p.Verbose || p.Format != "json")
 	}
 
 	if p.Format == "json" {

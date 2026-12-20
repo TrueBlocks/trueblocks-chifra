@@ -43,6 +43,10 @@ type Function struct {
 	abiEvent  *abi.Event
 	source    string // where the definition came from, when not the default (known) path
 	known     bool   // the definition came from the known set
+	// bytes left at the end of the input (or event data) and the output by a definition that
+	// fits only loosely; shown, never decoded
+	extraBytes       []byte
+	extraOutputBytes []byte
 	// EXISTING_CODE
 }
 
@@ -604,6 +608,31 @@ func (s *Function) IsKnown() bool {
 // MarkKnown records that the definition came from the known set
 func (s *Function) MarkKnown() {
 	s.known = true
+}
+
+// ExtraBytes are the bytes left at the end of the input or event data by a loose fit
+func (s *Function) ExtraBytes() []byte {
+	return s.extraBytes
+}
+
+// SetExtraBytes records the bytes a loose fit left at the end of the input or event data
+func (s *Function) SetExtraBytes(extra []byte) {
+	s.extraBytes = extra
+}
+
+// ExtraOutputBytes are the bytes left at the end of the output by a loose fit
+func (s *Function) ExtraOutputBytes() []byte {
+	return s.extraOutputBytes
+}
+
+// SetExtraOutputBytes records the bytes a loose fit left at the end of the output
+func (s *Function) SetExtraOutputBytes(extra []byte) {
+	s.extraOutputBytes = extra
+}
+
+// IsLoose says whether the definition fits the input or event data only with extra bytes left over
+func (s *Function) IsLoose() bool {
+	return len(s.extraBytes) > 0
 }
 
 // Source is where the definition came from; empty for the default (known) path

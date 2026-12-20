@@ -204,6 +204,7 @@ func (s *Trace) CalcMap(p *ModelProps) map[string]any {
 		if src := s.ArticulatedTrace.Source(); src != "" {
 			articulatedTrace["source"] = src
 		}
+		addExtraBytes(articulatedTrace, s.ArticulatedTrace, p.Verbose || p.Format != "json")
 	}
 
 	if p.Format == "json" {

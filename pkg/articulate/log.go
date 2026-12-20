@@ -22,11 +22,12 @@ func articulateLogFromMap(log *types.Log, abiMap *abi.SelectorSyncMap) (*types.F
 	}
 
 	selector := "0x" + hex.EncodeToString(log.Topics[0].Bytes())
-	found := chooseEvent(abiMap.GetValues(selector), log.Topics, log.Data)
+	found, extra := chooseEvent(abiMap.GetValues(selector), log.Topics, log.Data)
 	if found == nil {
 		return nil, nil // no definition for this event
 	}
 	artLog := found.Clone()
+	artLog.SetExtraBytes(extra)
 
 	abiEvent, err := artLog.GetAbiEvent()
 	if err != nil {
@@ -37,7 +38,7 @@ func articulateLogFromMap(log *types.Log, abiMap *abi.SelectorSyncMap) (*types.F
 		data = log.Data[2:]
 	}
 
-	if err = articulateArguments(abiEvent.Inputs, data, log.Topics, artLog.Inputs); err != nil {
+	if err = articulateArguments(abiEvent.Inputs, withoutExtra(data, extra), log.Topics, artLog.Inputs); err != nil {
 		return artLog, err
 	}
 

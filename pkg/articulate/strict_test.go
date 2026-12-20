@@ -143,8 +143,8 @@ func Test_Receipt_BadLogDoesNotStopTheRest(t *testing.T) {
 	one := base.HexToHash("0x01")
 	word := "0x" + strings.Repeat("0", 63) + "5"
 	receipt := &types.Receipt{Logs: []types.Log{
-		{Topics: []base.Hash{topic0, one, one}, Data: "0x" + strings.Repeat("0", 64*3)}, // does not fit
-		{Topics: []base.Hash{topic0, one, one}, Data: word},                             // fits
+		{Topics: []base.Hash{topic0, one, one}, Data: "0x" + strings.Repeat("0", 32)}, // too short: does not fit
+		{Topics: []base.Hash{topic0, one, one}, Data: word},                           // fits
 	}}
 	_ = cache.ArticulateReceipt(receipt)
 	if receipt.Logs[0].ArticulatedLog != nil {

@@ -245,8 +245,9 @@ func (t *GuessTable) matches(code []byte) []int {
 }
 
 // Functions returns a definition for each guessed signature of the four-byte whose shape fits
-// nBytes of input data (after the four-byte). The caller still checks that each fits exactly.
-func (t *GuessTable) Functions(selector string, nBytes int) []*types.Function {
+// nBytes of input data (after the four-byte), or with allowExtra could hold it with bytes to
+// spare. The caller still checks how each fits.
+func (t *GuessTable) Functions(selector string, nBytes int, allowExtra bool) []*types.Function {
 	if t == nil {
 		return nil
 	}
@@ -257,7 +258,7 @@ func (t *GuessTable) Functions(selector string, nBytes int) []*types.Function {
 	var ret []*types.Function
 	for _, i := range t.matches(code) {
 		head, dyn := t.shape(i)
-		if !shapeFits(head, dyn, nBytes) {
+		if !shapeFits(head, dyn, nBytes, allowExtra) {
 			continue
 		}
 		if f := guessDefinition("function", t.sig(i), nil); f != nil {
@@ -270,7 +271,7 @@ func (t *GuessTable) Functions(selector string, nBytes int) []*types.Function {
 // Events returns a definition for each guessed signature of the topic and each way of choosing
 // nIndexed of its inputs as indexed whose remaining inputs fit nBytes of data. A bare signature
 // does not say which inputs are indexed; the caller keeps a guess only if exactly one fits.
-func (t *GuessTable) Events(topic string, nIndexed, nBytes int) []*types.Function {
+func (t *GuessTable) Events(topic string, nIndexed, nBytes int, allowExtra bool) []*types.Function {
 	if t == nil {
 		return nil
 	}
@@ -299,7 +300,7 @@ func (t *GuessTable) Events(topic string, nIndexed, nBytes int) []*types.Functio
 					}
 				}
 				head, dyn := shapeOf(rest)
-				if shapeFits(head, dyn, nBytes) {
+				if shapeFits(head, dyn, nBytes, allowExtra) {
 					if f := guessDefinition("event", sig, append([]bool{}, indexed...)); f != nil {
 						ret = append(ret, f)
 					}
@@ -399,8 +400,11 @@ func shapeOf(types []string) (head, dyn int) {
 	return
 }
 
-// shapeFits says whether n bytes of data can hold a shape
-func shapeFits(head, dyn, n int) bool {
+// shapeFits says whether n bytes of data can hold a shape; with allowExtra, extra bytes may follow
+func shapeFits(head, dyn, n int, allowExtra bool) bool {
+	if allowExtra {
+		return n >= 32*(head+dyn)
+	}
 	if n < 0 || n%32 != 0 {
 		return false
 	}
