@@ -26,13 +26,14 @@ func articulateTrace(trace *types.Trace, abiMap *abi.SelectorSyncMap) (articulat
 	if len(trace.Result.Output) >= 2 {
 		outputHex = trace.Result.Output[2:]
 	}
-	found, extra, extraOut := chooseFunction(abiMap.GetValues(input[:10]), input[10:], outputHex)
-	if found == nil {
+	choice := chooseFunction(abiMap.GetValues(input[:10]), input[10:], outputHex)
+	if choice.def == nil {
 		return
 	}
+	extra, extraOut := choice.extra, choice.extraOut
 
 	// Clone the function to avoid modifying the cached instance
-	articulated = found.Clone()
+	articulated = choice.def.Clone()
 	articulated.SetExtraBytes(extra)
 	articulated.SetExtraOutputBytes(extraOut)
 
@@ -43,11 +44,12 @@ func articulateTrace(trace *types.Trace, abiMap *abi.SelectorSyncMap) (articulat
 		if err != nil {
 			return nil, err
 		}
-		err = articulateArguments(
+		err = decodeArguments(
 			abiMethod.Inputs,
 			withoutExtra(trace.Action.Input[10:], extra),
 			nil,
 			articulated.Inputs,
+			choice.inputs,
 		)
 		if err != nil {
 			return
@@ -59,11 +61,12 @@ func articulateTrace(trace *types.Trace, abiMap *abi.SelectorSyncMap) (articulat
 		return nil, err
 	}
 	if len(trace.Result.Output) >= 2 {
-		err = articulateArguments(
+		err = decodeArguments(
 			abiMethod.Outputs,
 			withoutExtra(trace.Result.Output[2:], extraOut),
 			nil,
 			articulated.Outputs,
+			choice.outputs,
 		)
 	}
 

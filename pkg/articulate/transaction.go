@@ -48,15 +48,15 @@ func articulateTx(tx *types.Transaction, abiMap *abi.SelectorSyncMap) (*types.Fu
 	if len(input) >= 10 {
 		selector = input[:10]
 		inputData := input[10:]
-		var extra, extraOut []byte
-		found, extra, extraOut = chooseFunction(abiMap.GetValues(selector), inputData, outputData)
+		choice := chooseFunction(abiMap.GetValues(selector), inputData, outputData)
+		found = choice.def
 		if found != nil {
 			art = found.Clone()
-			if err := ArticulateFunction(art, withoutExtra(inputData, extra), withoutExtra(outputData, extraOut)); err != nil {
+			if err := articulateFunction(art, withoutExtra(inputData, choice.extra), withoutExtra(outputData, choice.extraOut), choice.inputs, choice.outputs); err != nil {
 				return found, "", err
 			}
-			art.SetExtraBytes(extra)
-			art.SetExtraOutputBytes(extraOut)
+			art.SetExtraBytes(choice.extra)
+			art.SetExtraOutputBytes(choice.extraOut)
 		}
 	}
 

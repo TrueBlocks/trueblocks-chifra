@@ -63,7 +63,7 @@ func Test_ChooseFunction_NameOutputs(t *testing.T) {
 		{"no output", []string{nameBytes32, nameString}, "", "bytes32"},
 	}
 	for _, c := range cases {
-		got, _, _ := chooseFunction(defsFrom(t, c.order...), "", c.output)
+		got := chooseFunction(defsFrom(t, c.order...), "", c.output).def
 		if outputType(got) != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, outputType(got), c.want)
 		}
@@ -75,7 +75,7 @@ func Test_ChooseFunction_InputCollision(t *testing.T) {
 	addrArg := `[{"type":"function","name":"f","inputs":[{"name":"a","type":"address"}],"outputs":[]}]`
 	twoArgs := `[{"type":"function","name":"f","inputs":[{"name":"a","type":"uint256"},{"name":"b","type":"uint256"}],"outputs":[]}]`
 	twoWords := strings.Repeat("0", 63) + "1" + strings.Repeat("0", 63) + "2"
-	got, _, _ := chooseFunction(defsFrom(t, addrArg, twoArgs), twoWords, "")
+	got := chooseFunction(defsFrom(t, addrArg, twoArgs), twoWords, "").def
 	if got == nil || len(got.Inputs) != 2 {
 		t.Errorf("two words of input should pick the two-argument definition, got %v", got)
 	}
@@ -84,7 +84,7 @@ func Test_ChooseFunction_InputCollision(t *testing.T) {
 func Test_ChooseFunction_NoneFits(t *testing.T) {
 	// the output fits neither definition, but the input (none) fits both: the first is kept
 	defs := defsFrom(t, nameString, nameBytes32)
-	if got, _, _ := chooseFunction(defs, "", "00"); got != defs[0] {
+	if got := chooseFunction(defs, "", "00").def; got != defs[0] {
 		t.Errorf("expected the first definition when only the input fits")
 	}
 }
@@ -100,10 +100,10 @@ func Test_ChooseEvent_IndexedCount(t *testing.T) {
 	word := "0x" + strings.Repeat("0", 63) + "5"
 
 	defs := defsFrom(t, erc721, erc20)
-	if got, _ := chooseEvent(defs, []base.Hash{topic0, from, to}, word); got == nil || got.Inputs[2].Name != "value" {
+	if got, _, _ := chooseEvent(defs, []base.Hash{topic0, from, to}, word); got == nil || got.Inputs[2].Name != "value" {
 		t.Errorf("two indexed topics and one data word should pick ERC-20 Transfer, got %v", got)
 	}
-	if got, _ := chooseEvent(defs, []base.Hash{topic0, from, to, id}, "0x"); got == nil || got.Inputs[2].Name != "tokenId" {
+	if got, _, _ := chooseEvent(defs, []base.Hash{topic0, from, to, id}, "0x"); got == nil || got.Inputs[2].Name != "tokenId" {
 		t.Errorf("three indexed topics and no data should pick ERC-721 Transfer, got %v", got)
 	}
 }
@@ -118,13 +118,13 @@ func Test_ChooseEvent_LoneCandidateMustFit(t *testing.T) {
 	four := "0x" + strings.Repeat("0", 64*4)
 	three := "0x" + strings.Repeat("0", 64*3)
 
-	if got, _ := chooseEvent(defs, []base.Hash{topic0, one, one}, four); got != defs[0] {
+	if got, _, _ := chooseEvent(defs, []base.Hash{topic0, one, one}, four); got != defs[0] {
 		t.Errorf("a lone definition that fits should be chosen")
 	}
-	if got, _ := chooseEvent(defs, []base.Hash{topic0, one, one}, three); got != nil {
+	if got, _, _ := chooseEvent(defs, []base.Hash{topic0, one, one}, three); got != nil {
 		t.Errorf("a lone definition that does not fit the data should not be chosen")
 	}
-	if got, _ := chooseEvent(defs, []base.Hash{topic0, one, one, one}, four); got != nil {
+	if got, _, _ := chooseEvent(defs, []base.Hash{topic0, one, one, one}, four); got != nil {
 		t.Errorf("a lone definition with the wrong number of indexed topics should not be chosen")
 	}
 }
@@ -135,10 +135,10 @@ func Test_ChooseEvent_NoneFits(t *testing.T) {
 	defs := defsFrom(t, erc721, erc20)
 	topic0 := base.HexToHash(defs[0].Encoding)
 	one := base.HexToHash("0x01")
-	if got, _ := chooseEvent(defs, []base.Hash{topic0, one}, "0x"); got != nil {
+	if got, _, _ := chooseEvent(defs, []base.Hash{topic0, one}, "0x"); got != nil {
 		t.Errorf("no definition fits one indexed topic and no data; got %v", got.Name)
 	}
-	if got, _ := chooseEvent(defs, []base.Hash{topic0, one, one}, "0xzz"); got != nil {
+	if got, _, _ := chooseEvent(defs, []base.Hash{topic0, one, one}, "0xzz"); got != nil {
 		t.Errorf("data that is not hex fits nothing")
 	}
 }

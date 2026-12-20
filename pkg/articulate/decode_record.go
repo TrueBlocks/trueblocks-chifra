@@ -176,7 +176,7 @@ func (abiCache *AbiCache) decodeGuess(rec record, try func(*abi.SelectorSyncMap)
 		return nil, false
 	}
 	wanted := func(args goEthAbi.Arguments) bool {
-		fits, extra := fitOf(args, data)
+		fits, extra, _ := fitOf(args, data)
 		return fits && (len(extra) > 0) == loose
 	}
 	var fitting []*types.Function

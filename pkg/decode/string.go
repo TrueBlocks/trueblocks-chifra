@@ -23,8 +23,8 @@ func init() {
 	}
 }
 
-// ArticulateString tries to convert hex into a string of printable characters
-// (ASCII only). If it was successful, then `success` is true.
+// ArticulateString tries to convert hex into a string of printable characters. If it was
+// successful, then `success` is true. See articulateBytes for what counts as text.
 func ArticulateString(hex string) (strResult string, success bool) {
 	if len(hex) < 2 {
 		return "", false
@@ -33,27 +33,37 @@ func ArticulateString(hex string) (strResult string, success bool) {
 	return articulateBytes(byteValue)
 }
 
+// articulateBytes reads bytes as text. Printable ASCII is kept (a few characters are swapped so
+// no output format breaks: see sanitizeByte); a newline and a tab are shown as [n] and [t]; a
+// carriage return is dropped. A space followed by a byte from 0x10 to 0x1f is read as one
+// character from U+2010 to U+201F, the dashes and curly quotes word processors put in: some
+// software wrote them in two-byte form into otherwise one-byte text. Any other byte (another
+// control code, a zero, a byte above 0x7e) means the bytes are not text, and nothing is
+// returned. At least one character other than a space must be printable.
 func articulateBytes(byteValue []byte) (strResult string, success bool) {
 	hasPrintableCharacters := false
 	result := make([]byte, 0, len(byteValue))
-	for _, character := range byteValue {
-		sanitized, replaced := sanitizeByte(character)
+	for i := 0; i < len(byteValue); i++ {
+		character := byteValue[i]
+		if character == ' ' && i+1 < len(byteValue) && byteValue[i+1] >= 0x10 && byteValue[i+1] <= 0x1f {
+			result = append(result, string(rune(0x2000|int(byteValue[i+1])))...)
+			hasPrintableCharacters = true
+			i++
+			continue
+		}
 		// if any character has been replaced, it was a special character
-		if replaced > 0 {
+		if sanitized, replaced := sanitizeByte(character); replaced > 0 {
 			result = append(result, sanitized...)
 			continue
 		}
-		// if we are here, the character is not a special one, so we need
-		// to check if it's ASCII printable
-		if character >= 20 && character <= 126 {
-			result = append(result, byte(character))
-			if character > 20 {
-				// ignore space
+		if character >= ' ' && character <= '~' {
+			result = append(result, character)
+			if character != ' ' {
 				hasPrintableCharacters = true
 			}
 			continue
 		}
-		// The character is not ASCII
+		// a control code, a zero or a byte above 0x7e: not text
 		return "", false
 	}
 
@@ -65,8 +75,8 @@ func articulateBytes(byteValue []byte) (strResult string, success bool) {
 }
 
 func sanitizeByte(character byte) (replacement []byte, replaced int) {
-	if character == '\\' || character == '\r' {
-		return
+	if character == '\r' {
+		return []byte{}, 1
 	}
 	if character == '"' {
 		return []byte{'\''}, 1

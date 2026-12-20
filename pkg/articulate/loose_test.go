@@ -18,7 +18,7 @@ var transferWithNote = transferInput + helloWord
 
 func Test_ChooseFunction_LoneDefinitionMustFit(t *testing.T) {
 	defs := defsFrom(t, `[{"type":"function","name":"f","inputs":[{"name":"a","type":"uint256"},{"name":"b","type":"uint256"}],"outputs":[]}]`)
-	if got, _, _ := chooseFunction(defs, strings.Repeat("0", 64), ""); got != nil {
+	if got := chooseFunction(defs, strings.Repeat("0", 64), "").def; got != nil {
 		t.Errorf("one word cannot hold two inputs; want no definition, got %v", got.Name)
 	}
 }
@@ -28,11 +28,13 @@ func Test_ChooseFunction_ExactBeatsLoose(t *testing.T) {
 	twoArgs := `[{"type":"function","name":"two","inputs":[{"name":"a","type":"uint256"},{"name":"b","type":"uint256"}],"outputs":[]}]`
 	twoWords := strings.Repeat("0", 63) + "1" + strings.Repeat("0", 63) + "2"
 
-	got, extra, _ := chooseFunction(defsFrom(t, oneArg, twoArgs), twoWords, "")
+	c := chooseFunction(defsFrom(t, oneArg, twoArgs), twoWords, "")
+	got, extra := c.def, c.extra
 	if got == nil || got.Name != "two" || len(extra) != 0 {
 		t.Errorf("the exact fit should win over the loose one, got %v with %d extra bytes", got, len(extra))
 	}
-	got, extra, _ = chooseFunction(defsFrom(t, oneArg), twoWords, "")
+	c = chooseFunction(defsFrom(t, oneArg), twoWords, "")
+	got, extra = c.def, c.extra
 	if got == nil || got.Name != "one" || len(extra) != 32 || extra[31] != 2 {
 		t.Errorf("a loose fit alone is chosen with its extra word, got %v with %x", got, extra)
 	}
@@ -41,7 +43,8 @@ func Test_ChooseFunction_ExactBeatsLoose(t *testing.T) {
 func Test_ChooseFunction_OutputExtraBytes(t *testing.T) {
 	defs := defsFrom(t, `[{"type":"function","name":"ok","inputs":[],"outputs":[{"name":"","type":"bool"}]}]`)
 	output := strings.Repeat("0", 63) + "1" + helloWord
-	got, extra, extraOut := chooseFunction(defs, "", output)
+	c := chooseFunction(defs, "", output)
+	got, extra, extraOut := c.def, c.extra, c.extraOut
 	if got == nil || len(extra) != 0 || len(extraOut) != 32 {
 		t.Errorf("want the definition with one extra output word, got %v, %d, %d", got, len(extra), len(extraOut))
 	}
@@ -52,7 +55,7 @@ func Test_ChooseEvent_ExtraBytes(t *testing.T) {
 	defs := defsFrom(t, erc20)
 	topic0 := base.HexToHash(defs[0].Encoding)
 	one := base.HexToHash("0x01")
-	got, extra := chooseEvent(defs, []base.Hash{topic0, one, one}, "0x"+strings.Repeat("0", 63)+"5"+helloWord)
+	got, extra, _ := chooseEvent(defs, []base.Hash{topic0, one, one}, "0x"+strings.Repeat("0", 63)+"5"+helloWord)
 	if got == nil || len(extra) != 32 {
 		t.Errorf("want Transfer with one extra word, got %v with %d extra bytes", got, len(extra))
 	}

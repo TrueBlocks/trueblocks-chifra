@@ -14,19 +14,24 @@ import (
 )
 
 func ArticulateFunction(function *types.Function, inputData string, outputData string) (err error) {
+	return articulateFunction(function, inputData, outputData, nil, nil)
+}
+
+// articulateFunction decodes a call, using values already decoded by the fit check when it has them
+func articulateFunction(function *types.Function, inputData, outputData string, inputs, outputs []any) (err error) {
 	abiMethod, err := function.GetAbiMethod()
 	if err != nil {
 		return
 	}
 
 	if len(inputData) > 0 {
-		if err = articulateArguments(abiMethod.Inputs, inputData, nil, function.Inputs); err != nil {
+		if err = decodeArguments(abiMethod.Inputs, inputData, nil, function.Inputs, inputs); err != nil {
 			return fmt.Errorf("error processing inputs of %s: %w", abiMethod.Sig, err)
 		}
 	}
 
 	if len(outputData) > 0 {
-		if err = articulateArguments(abiMethod.Outputs, outputData, nil, function.Outputs); err != nil {
+		if err = decodeArguments(abiMethod.Outputs, outputData, nil, function.Outputs, outputs); err != nil {
 			return fmt.Errorf("error processing output of %s: %w", abiMethod.Sig, err)
 		}
 	}
@@ -35,10 +40,12 @@ func ArticulateFunction(function *types.Function, inputData string, outputData s
 }
 
 func articulateArguments(args abi.Arguments, data string, topics []base.Hash, abiMap []types.Parameter) (err error) {
-	dataBytes, err := hex.DecodeString(data)
-	if err != nil {
-		return
-	}
+	return decodeArguments(args, data, topics, abiMap, nil)
+}
+
+// decodeArguments fills in the values of the arguments. If the fit check already decoded the data
+// (unpacked is not nil), those values are used rather than decoding it again.
+func decodeArguments(args abi.Arguments, data string, topics []base.Hash, abiMap []types.Parameter, unpacked []any) (err error) {
 
 	// First, we have to construct slices of indexed and non-indexed
 	// arguments. We will use data for non-indexed ones and topics[1:]
@@ -58,6 +65,9 @@ func articulateArguments(args abi.Arguments, data string, topics []base.Hash, ab
 		nonIndexedSize += nonIndexedArg.Type.Size
 	}
 
+	if dataLen < nonIndexedSize {
+		unpacked = nil // some arguments are moved to the topics below, so decode again
+	}
 	for i := 0; i < len(args); i++ {
 		index := i
 		if dataLen < nonIndexedSize {
@@ -73,9 +83,14 @@ func articulateArguments(args abi.Arguments, data string, topics []base.Hash, ab
 		nonIndexed = append(nonIndexed, arg)
 	}
 
-	unpacked, err := args.Unpack(dataBytes)
-	if err != nil {
-		return fmt.Errorf("error unpacking arguments %w", err)
+	if unpacked == nil {
+		dataBytes, err := hex.DecodeString(data)
+		if err != nil {
+			return err
+		}
+		if unpacked, err = args.Unpack(dataBytes); err != nil {
+			return fmt.Errorf("error unpacking arguments %w", err)
+		}
 	}
 
 	// Set values of non-indexed arguments
