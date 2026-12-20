@@ -3,7 +3,9 @@ package articulate
 import (
 	"encoding/hex"
 	"fmt"
+	"math/big"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
@@ -202,7 +204,7 @@ func formatValue(argType *abi.Type, value any) (result any, err error) {
 		// then try to interpret the actual value.
 		// In at least some languages, strings can be used to create big Int equivalents, so
 		// using strings only should make it easier for the consumers.
-		result = fmt.Sprint(value)
+		result = formatInteger(value)
 	case abi.BoolTy:
 		result = value
 	case abi.BytesTy:
@@ -222,7 +224,9 @@ func formatValue(argType *abi.Type, value any) (result any, err error) {
 			result = fmt.Sprint(value)
 			return
 		}
-		ourAddr := base.HexToAddress(addr.Hex())
+		// straight from the 20 bytes: going through go-ethereum's Hex() computes a checksum (a
+		// keccak hash) only to have it lowered again
+		ourAddr := base.Address{Address: addr}
 		result = ourAddr.Hex()
 	case abi.HashTy:
 		result = strings.ToLower(fmt.Sprint(value))
@@ -231,6 +235,32 @@ func formatValue(argType *abi.Type, value any) (result any, err error) {
 	}
 
 	return
+}
+
+// formatInteger writes an integer value as decimal text, as fmt.Sprint would, without working out
+// its type by reflection
+func formatInteger(value any) string {
+	switch v := value.(type) {
+	case *big.Int:
+		return v.String()
+	case uint8:
+		return strconv.FormatUint(uint64(v), 10)
+	case uint16:
+		return strconv.FormatUint(uint64(v), 10)
+	case uint32:
+		return strconv.FormatUint(uint64(v), 10)
+	case uint64:
+		return strconv.FormatUint(v, 10)
+	case int8:
+		return strconv.FormatInt(int64(v), 10)
+	case int16:
+		return strconv.FormatInt(int64(v), 10)
+	case int32:
+		return strconv.FormatInt(int64(v), 10)
+	case int64:
+		return strconv.FormatInt(v, 10)
+	}
+	return fmt.Sprint(value)
 }
 
 func articulateFixedBytes(abiType *abi.Type, data any) string {

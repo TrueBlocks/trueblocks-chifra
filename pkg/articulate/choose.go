@@ -25,7 +25,7 @@ import (
 // fitOf reports whether data fits args, the extra bytes left at the end if it fits only loosely,
 // and the decoded values, so a record that fits need not be decoded a second time
 func fitOf(args abi.Arguments, data []byte) (ok bool, extra []byte, values []any) {
-	args = args.NonIndexed()
+	args = nonIndexed(args)
 	if len(args) == 0 {
 		return true, data, []any{}
 	}
@@ -111,6 +111,17 @@ func isDynamicType(t abi.Type) bool {
 		}
 	}
 	return false
+}
+
+// nonIndexed is args.NonIndexed() without the copy when nothing is indexed (always so for a
+// function's inputs and outputs)
+func nonIndexed(args abi.Arguments) abi.Arguments {
+	for _, arg := range args {
+		if arg.Indexed {
+			return args.NonIndexed()
+		}
+	}
+	return args
 }
 
 // fitsExactly reports whether data decodes with args and the values encode back to the same bytes
@@ -201,7 +212,7 @@ func chooseEvent(defs []*types.Function, topics []base.Hash, dataHex string) (*t
 		if nIndexed != len(topics)-1 {
 			continue
 		}
-		if fits, extra, values := fitOf(event.Inputs.NonIndexed(), data); fits {
+		if fits, extra, values := fitOf(event.Inputs, data); fits {
 			if len(extra) == 0 {
 				return def, nil, values
 			}
