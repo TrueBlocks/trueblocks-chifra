@@ -2,6 +2,9 @@ package decode
 
 import (
 	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
@@ -37,9 +40,10 @@ func ArticulateString(hex string) (strResult string, success bool) {
 // no output format breaks: see sanitizeByte); a newline and a tab are shown as [n] and [t]; a
 // carriage return is dropped. A space followed by a byte from 0x10 to 0x1f is read as one
 // character from U+2010 to U+201F, the dashes and curly quotes word processors put in: some
-// software wrote them in two-byte form into otherwise one-byte text. Any other byte (another
-// control code, a zero, a byte above 0x7e) means the bytes are not text, and nothing is
-// returned. At least one character other than a space must be printable.
+// software wrote them in two-byte form into otherwise one-byte text. A printable character
+// written in UTF-8 (any language, an emoji) is kept whole. Anything else (another control code,
+// a zero, bytes that are not valid UTF-8) means the bytes are not text, and nothing is returned.
+// At least one character other than a space must be printable.
 func articulateBytes(byteValue []byte) (strResult string, success bool) {
 	hasPrintableCharacters := false
 	result := make([]byte, 0, len(byteValue))
@@ -63,7 +67,24 @@ func articulateBytes(byteValue []byte) (strResult string, success bool) {
 			}
 			continue
 		}
-		// a control code, a zero or a byte above 0x7e: not text
+		// a character written in UTF-8 (any language, an emoji): kept whole if it is printable
+		if character >= 0x80 {
+			if r, size := utf8.DecodeRune(byteValue[i:]); r != utf8.RuneError {
+				if unicode.IsPrint(r) {
+					result = append(result, byteValue[i:i+size]...)
+					hasPrintableCharacters = true
+					i += size - 1
+					continue
+				}
+				if unicode.Is(unicode.Cf, r) {
+					// an invisible joiner, as in some emoji: kept, but not counted as printable
+					result = append(result, byteValue[i:i+size]...)
+					i += size - 1
+					continue
+				}
+			}
+		}
+		// a control code, a zero, or a byte that is not valid UTF-8: not text
 		return "", false
 	}
 
@@ -98,12 +119,19 @@ func sanitizeByte(character byte) (replacement []byte, replaced int) {
 	return []byte{character}, 0
 }
 
-func SanitizeString(str string) (sanitized string) {
+func SanitizeString(str string) string {
+	var sb strings.Builder
+	sb.Grow(len(str))
 	for _, character := range str {
-		sanitizedByte, _ := sanitizeByte(byte(character))
-		sanitized += string(sanitizedByte)
+		if character < 0x80 {
+			replacement, _ := sanitizeByte(byte(character))
+			sb.Write(replacement)
+		} else {
+			// any other character, in any language, is kept whole (it used to be cut to one byte)
+			sb.WriteRune(character)
+		}
 	}
-	return
+	return sb.String()
 }
 
 // articulateEncodedString translates EVM string into Go string
