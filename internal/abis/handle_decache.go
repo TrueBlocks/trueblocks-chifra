@@ -5,18 +5,24 @@
 package abisPkg
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/usage"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
 func (opts *AbisOptions) HandleDecache(rCtx *output.RenderCtx) error {
 	chain := opts.Globals.Chain
 	testMode := opts.Globals.TestMode
+
+	if !opts.Globals.IsApiMode() && !usage.QueryUser(opts.getRemoveWarning(), "Not decaching") {
+		return nil
+	}
 
 	if len(opts.Addrs) == 0 {
 		if testMode {
@@ -58,4 +64,12 @@ func (opts *AbisOptions) HandleDecache(rCtx *output.RenderCtx) error {
 	}
 
 	return nil
+}
+
+// getRemoveWarning returns the question asked before --decache (or its alias --clean) removes anything.
+func (opts *AbisOptions) getRemoveWarning() string {
+	if len(opts.Addrs) == 0 {
+		return fmt.Sprintf("Are you sure you want to remove every saved \"no ABI\" note on chain %s (Yn)? ", opts.Globals.Chain)
+	}
+	return fmt.Sprintf("Are you sure you want to remove the cached ABI for %d address(es) (Yn)? ", len(opts.Addrs))
 }

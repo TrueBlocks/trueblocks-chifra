@@ -64,6 +64,7 @@ func init() {
 	abisCmd.Flags().StringSliceVarP(&abisPkg.GetOptions().Find, "find", "f", nil, `search for function or event declarations given a four- or 32-byte code(s)`)
 	abisCmd.Flags().StringSliceVarP(&abisPkg.GetOptions().Hint, "hint", "n", nil, `for the --find option only, provide hints to speed up the search`)
 	abisCmd.Flags().StringVarP(&abisPkg.GetOptions().Encode, "encode", "e", "", `generate the 32-byte encoding for a given canonical function or event signature`)
+	abisCmd.Flags().BoolVarP(&abisPkg.GetOptions().Clean, "clean", "", false, `an alias for the --decache option`)
 	globals.InitGlobals("abis", abisCmd, &abisPkg.GetOptions().Globals, capabilities)
 
 	abisCmd.SetUsageTemplate(UsageWithNotes(notesAbis))

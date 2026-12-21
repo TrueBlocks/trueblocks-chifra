@@ -37,6 +37,7 @@ type AbisOptions struct {
 	Find     []string              `json:"find,omitempty"`     // Search for function or event declarations given a four- or 32-byte code(s)
 	Hint     []string              `json:"hint,omitempty"`     // For the --find option only, provide hints to speed up the search
 	Encode   string                `json:"encode,omitempty"`   // Generate the 32-byte encoding for a given canonical function or event signature
+	Clean    bool                  `json:"clean,omitempty"`    // An alias for the --decache option
 	Globals  globals.GlobalOptions `json:"globals,omitempty"`  // The global options
 	Conn     *rpc.Connection       `json:"conn,omitempty"`     // The connection to the RPC server
 	BadFlag  error                 `json:"badFlag,omitempty"`  // An error flag if needed
@@ -58,6 +59,7 @@ func (opts *AbisOptions) testLog() {
 	logger.TestLog(len(opts.Find) > 0, "Find: ", opts.Find)
 	logger.TestLog(len(opts.Hint) > 0, "Hint: ", opts.Hint)
 	logger.TestLog(len(opts.Encode) > 0, "Encode: ", opts.Encode)
+	logger.TestLog(opts.Clean, "Clean: ", opts.Clean)
 	opts.Conn.TestLog()
 	opts.Globals.TestLog()
 }
@@ -110,6 +112,8 @@ func AbisFinishParseInternal(w io.Writer, values url.Values) *AbisOptions {
 			}
 		case "encode":
 			opts.Encode = value[0]
+		case "clean":
+			opts.Clean = true
 		default:
 			if !copy.Globals.Caps.HasKey(key) {
 				err := validate.Usage("Invalid key ({0}) in {1} route.", key, "abis")
@@ -125,6 +129,10 @@ func AbisFinishParseInternal(w io.Writer, values url.Values) *AbisOptions {
 
 	// EXISTING_CODE
 	// EXISTING_CODE
+	if !opts.Globals.Decache {
+		opts.Globals.Decache = opts.Clean // alias
+		opts.Clean = false
+	}
 	opts.Addrs, _ = opts.Conn.GetEnsAddresses(opts.Addrs)
 
 	return opts
@@ -158,6 +166,10 @@ func abisFinishParse(args []string) *AbisOptions {
 		}
 	}
 	// EXISTING_CODE
+	if !opts.Globals.Decache {
+		opts.Globals.Decache = opts.Clean // alias
+		opts.Clean = false
+	}
 	opts.Addrs, _ = opts.Conn.GetEnsAddresses(opts.Addrs)
 	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
 		opts.Globals.Format = defFmt
