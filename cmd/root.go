@@ -11,6 +11,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // chifraCmd represents the base command when called without any subcommands
@@ -31,6 +32,7 @@ func Execute() {
 }
 
 func init() {
+	cobra.AddTemplateFunc("flagUsages", flagUsages)
 	chifraCmd.SetOut(os.Stderr)
 	chifraCmd.SetFlagErrorFunc(ErrFunc)
 	chifraCmd.Flags().SortFlags = false
@@ -63,10 +65,10 @@ Available Commands:{{range .Commands}}{{if (or .IsAvailableCommand (eq .Name "he
   {{rpad .Name .NamePadding }} {{.Short}}{{end}}{{end}}{{end}}{{if .HasAvailableLocalFlags}}
 
 Flags:
-{{.LocalFlags.FlagUsages | trimTrailingWhitespaces}}{{end}}{{if .HasAvailableInheritedFlags}}
+{{flagUsages .LocalFlags | trimTrailingWhitespaces}}{{end}}{{if .HasAvailableInheritedFlags}}
 
 Global Flags:
-{{.InheritedFlags.FlagUsages | trimTrailingWhitespaces}}{{end}}{{if .HasHelpSubCommands}}
+{{flagUsages .InheritedFlags | trimTrailingWhitespaces}}{{end}}{{if .HasHelpSubCommands}}
 
 Additional help topics:{{range .Commands}}{{if .IsAdditionalHelpTopicCommand}}
   {{rpad .CommandPath .CommandPathPadding}} {{.Short}}{{end}}{{end}}{{end}}{{if .HasAvailableSubCommands}}
@@ -79,6 +81,27 @@ Use "{{.CommandPath}} [command] --help" for more information about a command.{{e
 		usage += "\n"
 	}
 	return usage
+}
+
+// plainValue hides a true/false option's IsBoolFlag method from pflag
+type plainValue struct{ pflag.Value }
+
+// flagUsages lists a command's options the way pflag did before v1.1.0. Since
+// v1.1.0, pflag prints each true/false option as --name[=true|false], which
+// widens every help screen. It recognizes those options by their IsBoolFlag
+// method, so this lists copies of the options whose values hide that method.
+// Nothing else about the options changes.
+func flagUsages(flags *pflag.FlagSet) string {
+	plain := pflag.NewFlagSet(flags.Name(), pflag.ContinueOnError)
+	plain.SortFlags = flags.SortFlags
+	flags.VisitAll(func(f *pflag.Flag) {
+		c := *f
+		if _, ok := f.Value.(interface{ IsBoolFlag() bool }); ok {
+			c.Value = plainValue{f.Value}
+		}
+		plain.AddFlag(&c)
+	})
+	return plain.FlagUsages()
 }
 
 // TODO: Coloring in notes (search in makeClass for this note)
