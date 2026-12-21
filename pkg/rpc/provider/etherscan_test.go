@@ -10,8 +10,8 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/identifiers"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/pacer"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
-	"golang.org/x/time/rate"
 )
 
 func TestEtherscanProvider_url(t *testing.T) {
@@ -129,7 +129,7 @@ func TestEtherscanProvider_fetchData(t *testing.T) {
 		perPage: perPage,
 		baseUrl: ts.URL,
 	}
-	provider.limiter = rate.NewLimiter(5, 5)
+	provider.pacer = pacer.New(5)
 	provider.convertSlurpType = mockConvertSlurpType(t)
 	paginator := NewPageNumberPaginator(1, 1, perPage)
 
@@ -175,7 +175,7 @@ func TestEtherscanProvider_TransactionsByAddress(t *testing.T) {
 	provider := EtherscanProvider{
 		baseUrl: ts.URL,
 	}
-	provider.limiter = rate.NewLimiter(5, 5)
+	provider.pacer = pacer.New(5)
 	provider.convertSlurpType = mockConvertSlurpType(t)
 
 	query := &Query{
@@ -237,7 +237,7 @@ func TestEtherscanProvider_Appearances(t *testing.T) {
 	provider := EtherscanProvider{
 		baseUrl: ts.URL,
 	}
-	provider.limiter = rate.NewLimiter(5, 5)
+	provider.pacer = pacer.New(5)
 	provider.convertSlurpType = mockConvertSlurpType(t)
 
 	query := &Query{
@@ -283,7 +283,7 @@ func TestEtherscanProvider_Count(t *testing.T) {
 	provider := EtherscanProvider{
 		baseUrl: ts.URL,
 	}
-	provider.limiter = rate.NewLimiter(5, 5)
+	provider.pacer = pacer.New(5)
 	provider.convertSlurpType = mockConvertSlurpType(t)
 
 	query := &Query{

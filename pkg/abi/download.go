@@ -1,6 +1,7 @@
 package abi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,11 +9,13 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/debug"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/pacer"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
@@ -57,25 +60,7 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 	)
 
 	debug.DebugCurlStr(url)
-	resp, err := http.Get(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	// Check server response
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("etherscan API error: %s", resp.Status)
-	}
-
-	data := map[string]string{}
-	decoder := json.NewDecoder(resp.Body)
-	if err = decoder.Decode(&data); err != nil {
-		return err
-	}
-	resp.Body.Close()
-
-	abiText, notVerified, err := readEtherscanAnswer(data)
+	abiText, notVerified, err := fetchEtherscanAbi(context.Background(), pacer.Etherscan(), url)
 	if err != nil {
 		return fmt.Errorf("no ABI for %s this run: %w", address.Hex(), err)
 	}
@@ -83,7 +68,7 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 		// Save a "no ABI" note so we don't keep asking Etherscan for the same address. The user
 		// may later remove the notes with chifra abis --decache.
 		if !perfTiming && !base.IsTestMode() && !utils.IsFuzzing() {
-			logger.Warn("provider responded with:", address.Hex(), data["result"], ss)
+			logger.Warn("provider responded with:", address.Hex(), "Contract source code not verified", ss)
 		}
 		return abiMap.markAbiNotFound(conn, address)
 	}
@@ -102,6 +87,60 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 	return nil
 }
 
+// A rate-limited ABI download is tried up to abiMaxAttempts times, waiting abiFirstWait before
+// the second try and twice as long before each try after that (0.5, 1 and 2 seconds).
+const abiMaxAttempts = 4
+
+var abiFirstWait = 500 * time.Millisecond
+
+// fetchEtherscanAbi asks Etherscan for one contract's ABI. Every try waits on the pacer that all
+// Etherscan calls in the program share. A rate limit slows that pacer down and is tried again;
+// any other failure is returned at once. Either way a failure saves nothing.
+func fetchEtherscanAbi(ctx context.Context, pace *pacer.Pacer, url string) (abiText string, notVerified bool, err error) {
+	wait := abiFirstWait
+	for attempt := 1; ; attempt++ {
+		if err = pace.Wait(ctx); err != nil {
+			return "", false, err
+		}
+		abiText, notVerified, err = askEtherscanOnce(url)
+		if err == nil || !errors.Is(err, pacer.ErrRateLimited) {
+			return abiText, notVerified, err
+		}
+		pace.Complained()
+		if attempt == abiMaxAttempts {
+			return "", false, fmt.Errorf("still rate limited after %d tries: %w", attempt, err)
+		}
+		select {
+		case <-ctx.Done():
+			return "", false, ctx.Err()
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
+}
+
+// askEtherscanOnce makes one getabi request and reads the answer.
+func askEtherscanOnce(url string) (abiText string, notVerified bool, err error) {
+	resp, err := http.Get(url)
+	if err != nil {
+		return "", false, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return "", false, fmt.Errorf("etherscan API error: %s: %w", resp.Status, pacer.ErrRateLimited)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", false, fmt.Errorf("etherscan API error: %s", resp.Status)
+	}
+
+	data := map[string]string{}
+	if err = json.NewDecoder(resp.Body).Decode(&data); err != nil {
+		return "", false, err
+	}
+	return readEtherscanAnswer(data)
+}
+
 // readEtherscanAnswer reads Etherscan's getabi answer. It returns the ABI text, or notVerified
 // when Etherscan says the contract's source is not verified. Etherscan answers NOTOK both for an
 // unverified contract and for a failure such as a rate limit; only the first earns a "no ABI"
@@ -113,6 +152,9 @@ func readEtherscanAnswer(data map[string]string) (abiText string, notVerified bo
 	}
 	if strings.Contains(strings.ToLower(data["result"]), "not verified") {
 		return "", true, nil
+	}
+	if pacer.IsEtherscanRateLimit(data["result"]) {
+		return "", false, fmt.Errorf("etherscan answered: %s: %w", data["result"], pacer.ErrRateLimited)
 	}
 	return "", false, fmt.Errorf("etherscan answered: %s", data["result"])
 }

@@ -12,18 +12,18 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/debug"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/pacer"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
-	"golang.org/x/time/rate"
 )
 
 const etherscanFirstPage = 1
-const etherscanRequestsPerSecond = 5
 const etherscanMaxPerPage = 3000
 
 // A failed page is tried up to etherscanMaxAttempts times, waiting etherscanFirstWait before the
 // second try and twice as long before each try after that (0.5, 1 and 2 seconds).
 const etherscanMaxAttempts = 4
+
 var etherscanFirstWait = 500 * time.Millisecond
 
 var etherscanBaseUrl = "https://api.etherscan.io/v2"
@@ -33,7 +33,7 @@ type EtherscanProvider struct {
 	perPage       int
 	baseUrl       string
 	conn          *rpc.Connection
-	limiter       *rate.Limiter
+	pacer         *pacer.Pacer
 	// TODO: BOGUS - clean raw
 	convertSlurpType func(address string, requestType string, trans *types.Slurp) (types.Slurp, error)
 	apiKey           string
@@ -53,7 +53,7 @@ func NewEtherscanProvider(conn *rpc.Connection) (p *EtherscanProvider, err error
 		apiKey:  apiKey,
 	}
 	p.printProgress = true
-	p.limiter = rate.NewLimiter(etherscanRequestsPerSecond, etherscanRequestsPerSecond)
+	p.pacer = pacer.Etherscan()
 	p.convertSlurpType = p.defaultConvertSlurpType
 
 	return
@@ -144,12 +144,15 @@ func (p *EtherscanProvider) fetchData(ctx context.Context, address base.Address,
 	var results []types.Slurp
 	wait := etherscanFirstWait
 	for attempt := 1; ; attempt++ {
-		// Every try, retries included, waits its turn so we stay under Etherscan's limit.
-		if err = p.limiter.Wait(ctx); err != nil {
+		// Every try, retries included, waits on the pacer every Etherscan call in the program shares.
+		if err = p.pacer.Wait(ctx); err != nil {
 			return nil, 0, err
 		}
 		if results, err = p.fetchPage(url); err == nil {
 			break
+		}
+		if errors.Is(err, pacer.ErrRateLimited) {
+			p.pacer.Complained()
 		}
 		// Never report a failed page as an empty one: that silently shortens the list.
 		if attempt == etherscanMaxAttempts {
@@ -192,6 +195,9 @@ func (p *EtherscanProvider) fetchPage(url string) ([]types.Slurp, error) {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, fmt.Errorf("etherscan API error: %s: %w", resp.Status, pacer.ErrRateLimited)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("etherscan API error: %s", resp.Status)
 	}
@@ -206,6 +212,9 @@ func (p *EtherscanProvider) fetchPage(url string) ([]types.Slurp, error) {
 	if body.Message == "NOTOK" {
 		var text string
 		_ = json.Unmarshal(body.Result, &text)
+		if pacer.IsEtherscanRateLimit(text) {
+			return nil, fmt.Errorf("etherscan answered: %s: %w", text, pacer.ErrRateLimited)
+		}
 		return nil, fmt.Errorf("etherscan answered: %s", text)
 	}
 
