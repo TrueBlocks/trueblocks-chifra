@@ -21,6 +21,7 @@ Arguments:
 
 Flags:
   -a, --articulate      articulate the retrieved data if ABIs can be found
+      --strict          with --articulate, decode with each contract's own verified ABI first, falling back to known definitions
   -f, --filter string   call the node's trace_filter routine with bang-separated filter
   -U, --count           display only the number of traces for the transaction (fast)
   -H, --ether           specify value in ether

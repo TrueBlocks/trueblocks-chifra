@@ -14,7 +14,6 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/internal/globals"
 	receiptsPkg "github.com/TrueBlocks/trueblocks-chifra/v6/internal/receipts"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/caps"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
 	outputHelpers "github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output/helpers"
@@ -59,10 +58,7 @@ func init() {
 	receiptsCmd.Flags().SortFlags = false
 
 	receiptsCmd.Flags().BoolVarP(&receiptsPkg.GetOptions().Articulate, "articulate", "a", false, `articulate the retrieved data if ABIs can be found`)
-	receiptsCmd.Flags().BoolVarP(&receiptsPkg.GetOptions().Strict, "strict", "", false, `with --articulate, decode with each contract's own verified ABI first, falling back to known definitions (hidden)`)
-	if !base.IsTestMode() {
-		_ = receiptsCmd.Flags().MarkHidden("strict")
-	}
+	receiptsCmd.Flags().BoolVarP(&receiptsPkg.GetOptions().Strict, "strict", "", false, `with --articulate, decode with each contract's own verified ABI first, falling back to known definitions`)
 	globals.InitGlobals("receipts", receiptsCmd, &receiptsPkg.GetOptions().Globals, capabilities)
 
 	receiptsCmd.SetUsageTemplate(UsageWithNotes(notesReceipts))

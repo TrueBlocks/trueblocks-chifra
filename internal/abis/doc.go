@@ -18,8 +18,18 @@
 //
 // Sourcify needs no API key. An Etherscan key is optional, but it may find more contracts, since some
 // are verified on one service and not the other. If neither has the ABI on the chain you are using,
-// both are asked about the same address on mainnet. A contract neither has is remembered and not
-// asked about again; chifra abis --decache forgets those.
+// both are asked about the same address on mainnet.
+//
+// When no source has a contract's ABI, chifra saves a "no ABI" note in its place, so it does not ask
+// again. The note names the sources that said no, and only a source not named is ever asked:
+//
+//   - notes saved by older versions of chifra, when Etherscan was the only source, are asked of Sourcify
+//     once;
+//   - if you add an Etherscan key later, Etherscan is asked once about every note that does not name it.
+//
+// chifra abis --decache with no addresses removes every "no ABI" note on the chain; with addresses,
+// it removes the saved ABI (or note) for each one. --clean does the same. Both ask "are you sure?"
+// before removing anything, so a script that runs them must answer the question. The API does not ask.
 //
 // While this tool may be used from the command line, its primary purpose is in support of
 // the --articulate option for tools such as chifra export and chifra logs.
