@@ -1,5 +1,5 @@
 goMaker:
-	@cd ../dev-tools/goMaker && yarn deploy && cd -
+	@make -C ../build goMaker
 
 generate:
 	@../bin/goMaker
