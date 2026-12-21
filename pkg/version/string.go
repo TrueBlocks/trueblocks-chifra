@@ -7,4 +7,4 @@
 
 package version
 
-const LibraryVersion = "GHC-TrueBlocks//6.8.1"
+const LibraryVersion = "GHC-TrueBlocks//6.9.0"
