@@ -75,17 +75,20 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 	}
 	resp.Body.Close()
 
-	if data["message"] == "NOTOK" {
-		// Etherscan sends 200 OK responses even if there's an error. We want to cache the error
-		// response so we don't keep asking Etherscan for the same address. The user may later
-		// remove empty ABIs with chifra abis --clean.
+	abiText, notVerified, err := readEtherscanAnswer(data)
+	if err != nil {
+		return fmt.Errorf("no ABI for %s this run: %w", address.Hex(), err)
+	}
+	if notVerified {
+		// Save a "no ABI" note so we don't keep asking Etherscan for the same address. The user
+		// may later remove the notes with chifra abis --decache.
 		if !perfTiming && !base.IsTestMode() && !utils.IsFuzzing() {
-			logger.Warn("provider responded with:", address.Hex(), data["message"], ss)
+			logger.Warn("provider responded with:", address.Hex(), data["result"], ss)
 		}
 		return abiMap.markAbiNotFound(conn, address)
 	}
 
-	reader := strings.NewReader(data["result"])
+	reader := strings.NewReader(abiText)
 	_ = parseAbiIntoMap(reader, abiMap)
 	if _, err = reader.Seek(0, io.SeekStart); err != nil {
 		return err
@@ -97,6 +100,21 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 	}
 
 	return nil
+}
+
+// readEtherscanAnswer reads Etherscan's getabi answer. It returns the ABI text, or notVerified
+// when Etherscan says the contract's source is not verified. Etherscan answers NOTOK both for an
+// unverified contract and for a failure such as a rate limit; only the first earns a "no ABI"
+// note. Any other NOTOK is an error, so nothing is saved and the contract is asked about again
+// on the next run.
+func readEtherscanAnswer(data map[string]string) (abiText string, notVerified bool, err error) {
+	if data["message"] != "NOTOK" {
+		return data["result"], false, nil
+	}
+	if strings.Contains(strings.ToLower(data["result"]), "not verified") {
+		return "", true, nil
+	}
+	return "", false, fmt.Errorf("etherscan answered: %s", data["result"])
 }
 
 // markAbiNotFound records that no ABI exists for the address, so it is not asked for again.
