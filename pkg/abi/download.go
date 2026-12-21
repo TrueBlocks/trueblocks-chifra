@@ -2,20 +2,15 @@ package abi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/debug"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/pacer"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
@@ -27,15 +22,17 @@ func init() {
 	perfTiming = os.Getenv("TB_TIMER_ON") == "true"
 }
 
-// DO NOT CHANGE THIS VALUE. It is used to cache the error response from Etherscan.
-// It's length is 42 bytes and is used to test for this case
-
+// AbiNotFound is the older "no ABI" note, which names no sources (see note.go). Test runs still
+// write it. Its length is 42 bytes.
 var AbiNotFound = `[{"name":"AbiNotFound","type":"function"}]`
 
-// downloadAbi downloads the ABI for the given address and saves it to the cache.
-// TODO: This function should be easy to replace with "ABI providers" (different services like
-// Sourcify or custom ones configured by the user)
-func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Address) error {
+// downloadAbi downloads the ABI for the given address from the given sources (in order) and
+// saves it to the cache. alreadyNo names sources an earlier note says have no ABI for it.
+//
+//   - Found: the ABI is saved.
+//   - Every source asked said "not found": a note is saved naming them, and alreadyNo.
+//   - Anything failed: nothing is saved, and the contract is asked about again next run.
+func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Address, sources []abiSource, alreadyNo []string) error {
 	if address.IsZero() {
 		return errors.New("address is 0x0 in downloadAbi")
 	}
@@ -46,31 +43,24 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 	// Tests that use the fixed set of ABI files never download. A contract missing from that set
 	// is treated exactly as if the provider had no ABI for it.
 	if _, ok := walk.TestAbisFolder(conn.Chain); ok {
-		return abiMap.markAbiNotFound(conn, address)
+		return abiMap.saveNote(conn, address, AbiNotFound)
 	}
 
-	key := config.GetKey("etherscan").ApiKey
-	if key == "" {
-		return errors.New("cannot read Etherscan API key")
-	}
-	url := fmt.Sprintf(
-		"https://api.etherscan.io/v2/api?chainid=1&module=contract&action=getabi&address=%s&apikey=%s",
-		address.Hex(),
-		key,
-	)
-
-	debug.DebugCurlStr(url)
-	abiText, notVerified, err := fetchEtherscanAbi(context.Background(), pacer.Etherscan(), url)
+	abiText, found, err := findAbi(context.Background(), sources, chainIdOf(conn.Chain), address)
 	if err != nil {
 		return fmt.Errorf("no ABI for %s this run: %w", address.Hex(), err)
 	}
-	if notVerified {
-		// Save a "no ABI" note so we don't keep asking Etherscan for the same address. The user
-		// may later remove the notes with chifra abis --decache.
-		if !perfTiming && !base.IsTestMode() && !utils.IsFuzzing() {
-			logger.Warn("provider responded with:", address.Hex(), "Contract source code not verified", ss)
+	if !found {
+		saidNo := append([]string{}, alreadyNo...)
+		for _, s := range sources {
+			saidNo = append(saidNo, s.name)
 		}
-		return abiMap.markAbiNotFound(conn, address)
+		// Save a "no ABI" note so we don't keep asking for the same address. The user may later
+		// remove the notes with chifra abis --decache.
+		if !perfTiming && !base.IsTestMode() && !utils.IsFuzzing() {
+			logger.Warn("no verified ABI:", address.Hex(), strings.Join(saidNo, ", "), ss)
+		}
+		return abiMap.saveNote(conn, address, noteText(saidNo))
 	}
 
 	reader := strings.NewReader(abiText)
@@ -80,88 +70,37 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 	}
 
 	// Write the body to file using native caching
-	if err = insertAbiNative(conn, address, reader); err != nil {
-		return err
-	}
-
-	return nil
+	return insertAbiNative(conn, address, reader)
 }
 
-// A rate-limited ABI download is tried up to abiMaxAttempts times, waiting abiFirstWait before
-// the second try and twice as long before each try after that (0.5, 1 and 2 seconds).
-const abiMaxAttempts = 4
-
-var abiFirstWait = 500 * time.Millisecond
-
-// fetchEtherscanAbi asks Etherscan for one contract's ABI. Every try waits on the pacer that all
-// Etherscan calls in the program share. A rate limit slows that pacer down and is tried again;
-// any other failure is returned at once. Either way a failure saves nothing.
-func fetchEtherscanAbi(ctx context.Context, pace *pacer.Pacer, url string) (abiText string, notVerified bool, err error) {
-	wait := abiFirstWait
-	for attempt := 1; ; attempt++ {
-		if err = pace.Wait(ctx); err != nil {
-			return "", false, err
-		}
-		abiText, notVerified, err = askEtherscanOnce(url)
-		if err == nil || !errors.Is(err, pacer.ErrRateLimited) {
-			return abiText, notVerified, err
-		}
-		pace.Complained()
-		if attempt == abiMaxAttempts {
-			return "", false, fmt.Errorf("still rate limited after %d tries: %w", attempt, err)
-		}
-		select {
-		case <-ctx.Done():
-			return "", false, ctx.Err()
-		case <-time.After(wait):
-		}
-		wait *= 2
+// askSourcesNotInNote asks the sources a saved note does not name, if any. It returns false when
+// there is no note at the address, or the note names every source there is.
+func (abiMap *SelectorSyncMap) askSourcesNotInNote(conn *rpc.Connection, address base.Address) (bool, error) {
+	if walk.UsesTestAbis() {
+		return false, nil
 	}
+	isNote, saidNo := readNoteFile(PathToAbisCache(conn.Chain, address.Hex()))
+	if !isNote {
+		return false, nil
+	}
+	missing := notYetAsked(abiSources(), saidNo)
+	if len(missing) == 0 {
+		return false, nil
+	}
+	return true, abiMap.downloadAbi(conn, address, missing, saidNo)
 }
 
-// askEtherscanOnce makes one getabi request and reads the answer.
-func askEtherscanOnce(url string) (abiText string, notVerified bool, err error) {
-	resp, err := http.Get(url)
-	if err != nil {
-		return "", false, err
+// chainIdOf returns the chain's id from the configuration, or mainnet's if it has none.
+func chainIdOf(chain string) string {
+	if id := config.GetChain(chain).ChainId; id != "" {
+		return id
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return "", false, fmt.Errorf("etherscan API error: %s: %w", resp.Status, pacer.ErrRateLimited)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", false, fmt.Errorf("etherscan API error: %s", resp.Status)
-	}
-
-	data := map[string]string{}
-	if err = json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		return "", false, err
-	}
-	return readEtherscanAnswer(data)
+	return mainnetChainId
 }
 
-// readEtherscanAnswer reads Etherscan's getabi answer. It returns the ABI text, or notVerified
-// when Etherscan says the contract's source is not verified. Etherscan answers NOTOK both for an
-// unverified contract and for a failure such as a rate limit; only the first earns a "no ABI"
-// note. Any other NOTOK is an error, so nothing is saved and the contract is asked about again
-// on the next run.
-func readEtherscanAnswer(data map[string]string) (abiText string, notVerified bool, err error) {
-	if data["message"] != "NOTOK" {
-		return data["result"], false, nil
-	}
-	if strings.Contains(strings.ToLower(data["result"]), "not verified") {
-		return "", true, nil
-	}
-	if pacer.IsEtherscanRateLimit(data["result"]) {
-		return "", false, fmt.Errorf("etherscan answered: %s: %w", data["result"], pacer.ErrRateLimited)
-	}
-	return "", false, fmt.Errorf("etherscan answered: %s", data["result"])
-}
-
-// markAbiNotFound records that no ABI exists for the address, so it is not asked for again.
-func (abiMap *SelectorSyncMap) markAbiNotFound(conn *rpc.Connection, address base.Address) error {
-	reader := strings.NewReader(AbiNotFound)
+// saveNote records that no ABI exists for the address, so it is not asked for again.
+func (abiMap *SelectorSyncMap) saveNote(conn *rpc.Connection, address base.Address, note string) error {
+	reader := strings.NewReader(note)
 	_ = parseAbiIntoMap(reader, abiMap)
 	if _, err := reader.Seek(0, io.SeekStart); err != nil {
 		return err

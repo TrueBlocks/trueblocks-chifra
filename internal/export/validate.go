@@ -205,10 +205,6 @@ func (opts *ExportOptions) validateExport() error {
 		opts.Asset = []string{base.FAKE_ETH_ADDRESS.Hex()}
 	}
 
-	if !validate.HasArticulationKey(opts.Articulate) {
-		return validate.Usage("The {0} option requires an Etherscan API key.", "--articulate")
-	}
-
 	if err := index.IsInitialized(chain, config.ExpectedVersion()); err != nil {
 		if (errors.Is(err, index.ErrNotInitialized) || errors.Is(err, index.ErrIncorrectHash)) && !opts.Globals.IsApiMode() {
 			logger.Panic(err)

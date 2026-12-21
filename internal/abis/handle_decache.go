@@ -6,10 +6,8 @@ package abisPkg
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/usage"
@@ -36,18 +34,8 @@ func (opts *AbisOptions) HandleDecache(rCtx *output.RenderCtx) error {
 				case walk.Cache_Abis:
 					path := result.Path
 					skip := !walk.IsCacheType(path, walk.Cache_Abis, true /* checkExt */)
-					if !skip {
-						size := file.FileSize(path)
-						if size <= int64(len(abi.AbiNotFound)+5) {
-							clean := func(in string) string {
-								return strings.ReplaceAll(strings.ReplaceAll(in, " ", ""), "\"", "")
-							}
-							contents := clean(file.AsciiFileToString(path))
-							empty := clean(abi.AbiNotFound)
-							if len(contents) == 0 || contents == empty {
-								_ = abi.CleanAbiCache(chain, path)
-							}
-						}
+					if !skip && abi.IsNoteOrEmpty(path) {
+						_ = abi.CleanAbiCache(chain, path)
 					}
 				case walk.Cache_NotACache:
 					nRoutines--

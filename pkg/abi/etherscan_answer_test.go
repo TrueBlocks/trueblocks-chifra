@@ -16,6 +16,7 @@ func TestReadEtherscanAnswer(t *testing.T) {
 		{"not verified", map[string]string{"status": "0", "message": "NOTOK", "result": "Contract source code not verified"}, "", true, false},
 		{"rate limit", map[string]string{"status": "0", "message": "NOTOK", "result": "Max rate limit reached"}, "", false, true},
 		{"rate limit per second", map[string]string{"status": "0", "message": "NOTOK", "result": "Max calls per sec rate limit reached (5/sec)"}, "", false, true},
+		{"unsupported chain", map[string]string{"status": "0", "message": "NOTOK", "result": "Missing or unsupported chainid parameter (required for v2 api)"}, "", true, false},
 		{"bad key", map[string]string{"status": "0", "message": "NOTOK", "result": "Invalid API Key"}, "", false, true},
 		{"empty", map[string]string{"status": "0", "message": "NOTOK", "result": ""}, "", false, true},
 	}

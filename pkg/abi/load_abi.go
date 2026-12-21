@@ -75,16 +75,20 @@ func LoadAbi(conn *rpc.Connection, address base.Address, abiMap *SelectorSyncMap
 }
 
 // LoadContractAbi loads the ABI of an address already known to be a contract: from the ABI
-// cache if it is there, else by download. Callers check that it is (or was) a contract.
+// cache if it is there, else by download. A saved "no ABI" note that does not name every source
+// there is gets the others asked. Callers check that it is (or was) a contract.
 func LoadContractAbi(conn *rpc.Connection, address base.Address, abiMap *SelectorSyncMap) (err error) {
 	if err = loadAbiFromAddress(conn, address, abiMap); err != nil {
 		if !os.IsNotExist(err) && err != io.EOF {
 			return fmt.Errorf("while reading %s ABI file: %w", address, err)
 		}
 
-		return abiMap.downloadAbi(conn, address)
+		return abiMap.downloadAbi(conn, address, abiSources(), nil)
 	}
 
+	if _, err = abiMap.askSourcesNotInNote(conn, address); err != nil {
+		return err
+	}
 	return nil
 }
 

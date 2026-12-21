@@ -220,7 +220,7 @@ func GetTestPublisher() Address {
 }
 
 // CheckSum returns the checksum address of the given address. We might want this, for example,
-// to pick up ABIs and source code from Sourcify which requires checksum addresses.
+// to show an address in its standard mixed-case form. (Sourcify accepts either case.)
 func (a *Address) CheckSum() string {
 	str := a.Hex()[2:]
 	str = strings.ToLower(str)

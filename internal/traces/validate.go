@@ -48,10 +48,6 @@ func (opts *TracesOptions) validateTraces() error {
 			return validate.Usage("{0} requires tracing, err: {1}", "chifra traces", err.Error())
 		}
 
-		if !validate.HasArticulationKey(opts.Articulate) {
-			return validate.Usage("The {0} option requires an Etherscan API key.", "--articulate")
-		}
-
 		if len(opts.Filter) > 0 {
 			// TODO: Check validity of the filter string
 			if opts.Globals.TestMode {

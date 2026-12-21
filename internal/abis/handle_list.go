@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	abiPkg "github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
@@ -48,7 +49,7 @@ func (opts *AbisOptions) HandleList(rCtx *output.RenderCtx) error {
 						abi.NEvents = int64(strings.Count(contents, "\"event\""))
 						abi.HasConstructor = strings.Count(contents, "\"constructor\"") > 0
 						abi.HasFallback = strings.Count(contents, "\"fallback\"") > 0
-						abi.IsEmpty = abi.FileSize == 42 // See AbiNotFound
+						abi.IsEmpty = abiPkg.IsNoteOrEmpty(filepath.Join(abi.Path, abi.Name))
 						if abi.IsEmpty {
 							abi.NFunctions = 0
 							abi.NEvents = 0

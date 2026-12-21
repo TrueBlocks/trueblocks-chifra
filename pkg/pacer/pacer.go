@@ -109,8 +109,29 @@ func Etherscan() *Pacer {
 	return etherscan
 }
 
+// sourcifyCeiling is our own ceiling for Sourcify, which publishes no number. 50 different
+// contracts, 10 at a time, ran at 43 a second without a complaint (December 2026).
+const sourcifyCeiling = 10
+
+var sourcify = New(sourcifyCeiling)
+
+// Sourcify returns the one pacer every Sourcify call in the program waits on.
+func Sourcify() *Pacer {
+	return sourcify
+}
+
 // ErrRateLimited marks an answer that refused a call for asking too fast.
 var ErrRateLimited = errors.New("rate limited")
+
+// RateLimitError is a refusal for asking too fast that says how long to wait (a Retry-After
+// header). errors.Is(err, ErrRateLimited) is true for it.
+type RateLimitError struct {
+	Msg        string
+	RetryAfter time.Duration
+}
+
+func (e *RateLimitError) Error() string        { return e.Msg + ": " + ErrRateLimited.Error() }
+func (e *RateLimitError) Is(target error) bool { return target == ErrRateLimited }
 
 // IsEtherscanRateLimit says whether the text of an Etherscan NOTOK answer is a rate limit, as in
 // "Max rate limit reached" or "Max calls per sec rate limit reached (5/sec)".

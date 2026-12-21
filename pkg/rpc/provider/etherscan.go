@@ -15,6 +15,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/pacer"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/version"
 )
 
 const etherscanFirstPage = 1
@@ -189,7 +190,12 @@ func (p *EtherscanProvider) fetchData(ctx context.Context, address base.Address,
 // other than 200, an answer it cannot read, or NOTOK (a rate limit, a bad key, a timeout on
 // Etherscan's side). An empty list ("No transactions found") is a good answer.
 func (p *EtherscanProvider) fetchPage(url string) ([]types.Slurp, error) {
-	resp, err := http.Get(url)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", version.UserAgent())
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

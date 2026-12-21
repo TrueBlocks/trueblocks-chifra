@@ -40,9 +40,6 @@ func (opts *LogsOptions) validateLogs() error {
 		if len(opts.Transactions) == 0 {
 			return validate.Usage("Please supply one or more transaction identifiers.")
 		}
-		if !validate.HasArticulationKey(opts.Articulate) {
-			return validate.Usage("The {0} option requires an Etherscan API key.", "--articulate")
-		}
 	}
 
 	err := validate.ValidateIdentifiers(
