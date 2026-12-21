@@ -12,16 +12,19 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/debug"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
 	"golang.org/x/time/rate"
 )
 
 const etherscanFirstPage = 1
 const etherscanRequestsPerSecond = 5
 const etherscanMaxPerPage = 3000
+
+// A failed page is tried up to etherscanMaxAttempts times, waiting etherscanFirstWait before the
+// second try and twice as long before each try after that (0.5, 1 and 2 seconds).
+const etherscanMaxAttempts = 4
+var etherscanFirstWait = 500 * time.Millisecond
 
 var etherscanBaseUrl = "https://api.etherscan.io/v2"
 
@@ -137,82 +140,82 @@ func (p *EtherscanProvider) fetchData(ctx context.Context, address base.Address,
 		return []SlurpedPageItem{}, 0, err
 	}
 
-	if err = p.limiter.Wait(ctx); err != nil {
-		return
-	}
-
 	debug.DebugCurlStr(url)
-	fromEs := etherscanResponseBody{}
-	sleepyTime := 50 * time.Millisecond
-
-	attempts := 0
-	var ret []SlurpedPageItem
-	for {
-		attempts++
-		if len(ret) > 0 || attempts > 3 {
-			paginator.SetDone(len(ret) < paginator.PerPage())
-			return ret, len(ret), nil
+	var results []types.Slurp
+	wait := etherscanFirstWait
+	for attempt := 1; ; attempt++ {
+		// Every try, retries included, waits its turn so we stay under Etherscan's limit.
+		if err = p.limiter.Wait(ctx); err != nil {
+			return nil, 0, err
 		}
-		resp, err := http.Get(url)
+		if results, err = p.fetchPage(url); err == nil {
+			break
+		}
+		// Never report a failed page as an empty one: that silently shortens the list.
+		if attempt == etherscanMaxAttempts {
+			return nil, 0, fmt.Errorf("etherscan gave no answer after %d tries: %w", attempt, err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, 0, ctx.Err()
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
+
+	ret := make([]SlurpedPageItem, 0, len(results))
+	for _, trans := range results {
+		transaction, err := p.convert(address.String(), requestType, &trans)
 		if err != nil {
-			if attempts > 3 {
-				return ret, len(ret), err
-			}
+			return nil, 0, err
 		}
+		ret = append(ret, SlurpedPageItem{
+			Appearance: &types.Appearance{
+				Address:          address,
+				BlockNumber:      uint32(transaction.BlockNumber),
+				TransactionIndex: uint32(transaction.TransactionIndex),
+			},
+			Transaction: &transaction,
+		})
+	}
+	paginator.SetDone(len(ret) < paginator.PerPage())
+	return ret, len(ret), nil
+}
 
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			if attempts > 3 {
-				return ret, len(ret), fmt.Errorf("etherscan API error: %s", resp.Status)
-			}
-			time.Sleep(sleepyTime)
-			sleepyTime *= 2
-		}
-		// Check server response
-		decoder := json.NewDecoder(resp.Body)
-		if err = decoder.Decode(&fromEs); err != nil {
-			if attempts > 3 {
-				if fromEs.Message == "NOTOK" {
-					return ret, len(ret), fmt.Errorf("provider responded with: %s %s", url, fromEs.Message)
-				}
-				return ret, len(ret), fmt.Errorf("decoder failed: %w", err)
-			}
-			time.Sleep(sleepyTime)
-			sleepyTime *= 2
-		}
+// fetchPage asks Etherscan for one page once. Any failure is an error: no connection, a status
+// other than 200, an answer it cannot read, or NOTOK (a rate limit, a bad key, a timeout on
+// Etherscan's side). An empty list ("No transactions found") is a good answer.
+func (p *EtherscanProvider) fetchPage(url string) ([]types.Slurp, error) {
+	resp, err := http.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
 
-		if fromEs.Message == "NOTOK" {
-			if attempts > 3 {
-				// Etherscan sends 200 OK responses even if there's an error. We want to cache the error
-				// response so we don't keep asking Etherscan for the same address. The user may later
-				// remove empty ABIs with chifra abis --decache.
-				if !utils.IsFuzzing() {
-					logger.Warn("provider responded with:", url, fromEs.Message, strings.Repeat(" ", 40))
-				}
-				return ret, len(ret), nil
-				// } else if fromEs.Message != "OK" {
-				// 	logger.Warn("URL:", url)
-				// 	logger.Warn("provider responded with:", url, fromEs.Message)
-			}
-			time.Sleep(sleepyTime)
-			sleepyTime *= 2
-		}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("etherscan API error: %s", resp.Status)
+	}
 
-		for _, trans := range fromEs.Result {
-			if transaction, err := p.convert(address.String(), requestType, &trans); err != nil {
-				return nil, 0, err
-			} else {
-				ret = append(ret, SlurpedPageItem{
-					Appearance: &types.Appearance{
-						Address:          address,
-						BlockNumber:      uint32(transaction.BlockNumber),
-						TransactionIndex: uint32(transaction.TransactionIndex),
-					},
-					Transaction: &transaction,
-				})
-			}
+	var body struct {
+		Message string          `json:"message"`
+		Result  json.RawMessage `json:"result"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, fmt.Errorf("could not read etherscan's answer: %w", err)
+	}
+	if body.Message == "NOTOK" {
+		var text string
+		_ = json.Unmarshal(body.Result, &text)
+		return nil, fmt.Errorf("etherscan answered: %s", text)
+	}
+
+	var results []types.Slurp
+	if len(body.Result) > 0 && string(body.Result) != "null" {
+		if err := json.Unmarshal(body.Result, &results); err != nil {
+			return nil, fmt.Errorf("could not read etherscan's answer: %w", err)
 		}
 	}
+	return results, nil
 }
 
 // convert translate Slurp to Slurp. By default it uses `defaultConvertSlurpType`, but this can be changed, e.g. in tests
