@@ -32,8 +32,7 @@ func (opts *MonitorsOptions) HandleClean(rCtx *output.RenderCtx) error {
 				return
 			}
 			if testMode {
-				if addr == "0x001d14804b399c6ef80e64576f657660804fec0b" ||
-					addr == "0x0029218e1dab069656bfb8a75947825e7989b987" {
+				if addr == "0x001d14804b399c6ef80e64576f657660804fec0b" {
 					s.SizeThen = 10
 					s.SizeNow = 8
 					s.Dups = 10 - 8
@@ -58,7 +57,8 @@ func (opts *MonitorsOptions) HandleClean(rCtx *output.RenderCtx) error {
 
 			if s.SizeThen > 0 {
 				modelChan <- &s
-			} else if s.SizeNow == 0 {
+			} else if !testMode && s.SizeNow == 0 {
+				// test mode never cleans, so every monitor reads as empty here: never delete in test mode (#4157)
 				mon.Close()
 				_ = mon.Delete()
 				_, _ = mon.Remove()
