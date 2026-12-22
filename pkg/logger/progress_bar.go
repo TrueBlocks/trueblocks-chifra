@@ -93,7 +93,21 @@ func (bar *ProgressBar) Finish(newLine bool) time.Duration {
 			fmt.Fprintf(loggerWriter, "\n")
 		}
 	}
+	shownBar.CompareAndSwap(bar, nil)
 	return time.Since(bar.startTime)
+}
+
+// shownBar is the progress bar last drawn and not yet finished, if any. A log line
+// printed under it ends with a newline, which leaves the progress line empty until
+// the bar is drawn again; RedrawProgress draws it again at once.
+var shownBar atomic.Pointer[ProgressBar]
+
+// RedrawProgress draws the progress bar on screen again, unchanged, if there is one.
+// Call it just after printing a log line while a bar may be showing.
+func RedrawProgress() {
+	if bar := shownBar.Load(); bar != nil {
+		bar.draw()
+	}
 }
 
 func (bar *ProgressBar) display() {
@@ -110,6 +124,14 @@ func (bar *ProgressBar) display() {
 		if bar.Total == 0 {
 			bar.percent = 100
 		}
+		shownBar.Store(bar)
+		bar.draw()
+	}
+}
+
+// draw prints the bar as it stands, without advancing it.
+func (bar *ProgressBar) draw() {
+	if bar.Enabled && loggerWriter != nil {
 		timeDatePart := "DATE|TIME"
 		if timingMode {
 			now := time.Now()

@@ -59,6 +59,8 @@ func (abiMap *SelectorSyncMap) downloadAbi(conn *rpc.Connection, address base.Ad
 		// remove the notes with chifra abis --decache.
 		if !perfTiming && !base.IsTestMode() && !utils.IsFuzzing() {
 			logger.Warn("no verified ABI:", address.Hex(), strings.Join(saidNo, ", "), ss)
+			// While articulating an export, put the progress line back under the warning.
+			logger.RedrawProgress()
 		}
 		return abiMap.saveNote(conn, address, noteText(saidNo))
 	}
