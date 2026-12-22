@@ -51,6 +51,7 @@ type ExportOptions struct {
 	MaxRecords  uint64                `json:"maxRecords,omitempty"`  // The maximum number of records to process
 	MaxTraces   uint64                `json:"maxTraces,omitempty"`   // For --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace
 	Relevant    bool                  `json:"relevant,omitempty"`    // Deprecated, there is no replacement
+	AllLogs     bool                  `json:"allLogs,omitempty"`     // Show every log in each transaction, not only the logs that mention one of the exported addresses
 	Emitter     []string              `json:"emitter,omitempty"`     // For the --logs and --approvals options only, filter logs to show only those logs emitted by the given address(es)
 	Topic       []string              `json:"topic,omitempty"`       // For the --logs and --receipts options only, filter logs to show only those with this topic(s)
 	Nfts        bool                  `json:"nfts,omitempty"`        // For the --logs option only, filter logs to show only nft transfers
@@ -101,6 +102,7 @@ func (opts *ExportOptions) testLog() {
 	logger.TestLog(opts.FirstRecord != 0, "FirstRecord: ", opts.FirstRecord)
 	logger.TestLog(opts.MaxRecords != 250, "MaxRecords: ", opts.MaxRecords)
 	logger.TestLog(opts.MaxTraces != 250, "MaxTraces: ", opts.MaxTraces)
+	logger.TestLog(opts.AllLogs, "AllLogs: ", opts.AllLogs)
 	logger.TestLog(len(opts.Emitter) > 0, "Emitter: ", opts.Emitter)
 	logger.TestLog(len(opts.Topic) > 0, "Topic: ", opts.Topic)
 	logger.TestLog(opts.Nfts, "Nfts: ", opts.Nfts)
@@ -196,6 +198,8 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 			opts.MaxTraces = base.MustParseUint64(value[0])
 		case "relevant":
 			opts.Relevant = true
+		case "allLogs":
+			opts.AllLogs = true
 		case "emitter":
 			for _, val := range value {
 				s := strings.Split(val, " ") // may contain space separated items

@@ -82,7 +82,7 @@ func (opts *ExportOptions) HandleLogs(rCtx *output.RenderCtx, monitorArray []mon
 							passes := filter.PassesTxFilter(tx)
 							if passes && tx.Receipt != nil {
 								for _, log := range tx.Receipt.Logs {
-									if filter.PassesLogFilter(&log, addrArray) && logFilter.PassesFilter(&log) {
+									if (opts.AllLogs || filter.PassesLogFilter(&log, addrArray)) && logFilter.PassesFilter(&log) {
 										if opts.Articulate {
 											if err := abiCache.ArticulateLog(&log); err != nil {
 												errorChan <- fmt.Errorf("error articulating log: %v", err)

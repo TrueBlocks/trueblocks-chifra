@@ -105,7 +105,7 @@ func (opts *ExportOptions) handleShowCore(rCtx *output.RenderCtx, monitorArray [
 											}
 										}
 
-										if filter.PassesLogFilter(&log, addrArray) && logFilter.PassesFilter(&log) {
+										if (opts.AllLogs || filter.PassesLogFilter(&log, addrArray)) && logFilter.PassesFilter(&log) {
 											log.BlockHash = tx.BlockHash
 											log.BlockNumber = tx.BlockNumber
 											log.TransactionHash = tx.Hash
@@ -126,6 +126,7 @@ func (opts *ExportOptions) handleShowCore(rCtx *output.RenderCtx, monitorArray [
 							} else {
 								passes := filter.PassesTxFilter(tx)
 								if passes {
+									opts.keepRelevantLogs(tx, filter, addrArray)
 									*value = *tx
 								}
 							}

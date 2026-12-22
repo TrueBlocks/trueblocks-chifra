@@ -101,7 +101,7 @@ func (opts *ExportOptions) HandleReceipts(rCtx *output.RenderCtx, monitorArray [
 						}
 						filteredLogs := make([]types.Log, 0, len(tx.Receipt.Logs))
 						for _, log := range tx.Receipt.Logs {
-							if filter.PassesLogFilter(&log, addrArray) && logFilter.PassesFilter(&log) {
+							if (opts.AllLogs || filter.PassesLogFilter(&log, addrArray)) && logFilter.PassesFilter(&log) {
 								if opts.Articulate {
 									if err := abiCache.ArticulateLog(&log); err != nil {
 										errorChan <- fmt.Errorf("error articulating log: %v", err)
