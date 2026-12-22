@@ -50,8 +50,8 @@ func Test_Guess_KnownWinsAndGuessIsNotAsked(t *testing.T) {
 	cache.AbiMap.AddValue(f.Encoding, f)
 	tx := &types.Transaction{Input: transferInput, To: strictContract}
 	_ = cache.ArticulateTransaction(tx)
-	if tx.ArticulatedTx == nil || tx.ArticulatedTx.Name != "transfer" || tx.ArticulatedTx.Source() != "" {
-		t.Errorf("known should decode it, unmarked; got %v", tx.ArticulatedTx)
+	if tx.ArticulatedTx == nil || tx.ArticulatedTx.Name != "transfer" || tx.ArticulatedTx.Source() != types.SourceKnown {
+		t.Errorf("known should decode it, marked known; got %v", tx.ArticulatedTx)
 	}
 }
 

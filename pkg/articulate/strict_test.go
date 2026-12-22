@@ -43,7 +43,9 @@ func strictCache(t *testing.T, strict bool, own []string) *AbiCache {
 		contracts: &contractCache{hasCode: func(base.Address, base.Blknum) (bool, error) { return true, nil }},
 		Strict:    strict,
 	}
-	cache.AbiMap.AddValue("0xa9059cbb", definition(t, knownTransfer))
+	known := definition(t, knownTransfer)
+	known.MarkKnown()
+	cache.AbiMap.AddValue("0xa9059cbb", known)
 	if own == nil {
 		cache.ownAbis.Store(strictContract, (*abi.SelectorSyncMap)(nil))
 	} else {
@@ -87,13 +89,13 @@ func Test_Strict_ContractAbiWinsAndIsMarked(t *testing.T) {
 	}
 }
 
-func Test_Strict_DefaultUsesKnownUnmarked(t *testing.T) {
+func Test_Strict_DefaultUsesKnownMarkedKnown(t *testing.T) {
 	got := decodeTransfer(t, strictCache(t, false, []string{ownTransfer}))
 	if names := inputNames(got); names[0] != "_to" || names[1] != "_value" {
 		t.Errorf("default: want the known names _to, _value; got %v", names)
 	}
-	if got.Source() != "" {
-		t.Errorf("default: want no source, got %q", got.Source())
+	if got.Source() != types.SourceKnown {
+		t.Errorf("default: want source %q, got %q", types.SourceKnown, got.Source())
 	}
 }
 
@@ -102,8 +104,8 @@ func Test_Strict_FallsBackWhenContractAbiLacksIt(t *testing.T) {
 	if names := inputNames(got); names[0] != "_to" {
 		t.Errorf("fallback: want the known names, got %v", names)
 	}
-	if got.Source() != "" {
-		t.Errorf("fallback: want no source, got %q", got.Source())
+	if got.Source() != types.SourceKnown {
+		t.Errorf("fallback: want source %q, got %q", types.SourceKnown, got.Source())
 	}
 }
 
@@ -112,8 +114,8 @@ func Test_Strict_FallsBackWhenNoContractAbi(t *testing.T) {
 	if names := inputNames(got); names[0] != "_to" {
 		t.Errorf("no ABI: want the known names, got %v", names)
 	}
-	if got.Source() != "" {
-		t.Errorf("no ABI: want no source, got %q", got.Source())
+	if got.Source() != types.SourceKnown {
+		t.Errorf("no ABI: want source %q, got %q", types.SourceKnown, got.Source())
 	}
 }
 

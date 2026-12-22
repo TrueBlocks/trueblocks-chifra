@@ -86,23 +86,23 @@ func Test_Proxy_FirstCallDecodesAndIsMarked(t *testing.T) {
 	}
 }
 
-func Test_Proxy_DirectCallToImplementationIsNotMarked(t *testing.T) {
+func Test_Proxy_DirectCallToImplementationIsMarkedAbi(t *testing.T) {
 	w := newProxyWorld(t, false, false)
 	_ = w.decode(t, proxyAddr) // the implementation's definitions join the shared list
 	got := w.decode(t, implAddr)
 	if got == nil || got.Name != "transfer" {
 		t.Fatalf("direct call: want transfer decoded, got %v", got)
 	}
-	if got.Source() != "" {
-		t.Errorf("direct call to the implementation: want no source, got %q", got.Source())
+	if got.Source() != types.SourceAbi {
+		t.Errorf("direct call to the implementation: want source %q, not proxy, got %q", types.SourceAbi, got.Source())
 	}
 }
 
 func Test_Proxy_KnownDecodeCostsNoLookup(t *testing.T) {
 	w := newProxyWorld(t, false, true)
 	got := w.decode(t, proxyAddr)
-	if got == nil || got.Inputs[0].Name != "_to" || got.Source() != "" {
-		t.Errorf("known should decode it, unmarked; got %v source %q", got, got.Source())
+	if got == nil || got.Inputs[0].Name != "_to" || got.Source() != types.SourceKnown {
+		t.Errorf("known should decode it, marked known; got %v source %q", got, got.Source())
 	}
 	if len(w.lookups) != 0 {
 		t.Errorf("a known decode should not ask about proxies, asked %v", w.lookups)

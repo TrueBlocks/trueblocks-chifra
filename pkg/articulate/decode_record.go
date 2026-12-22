@@ -18,8 +18,9 @@ import (
 // downloaded), then, for a proxy, its implementation's. If that fits, it is used and marked verified
 // (or verified-proxy); otherwise decoding goes on as above.
 //
-// A record decoded through a proxy in that default path is marked proxy. If nothing decodes it,
-// a guess is tried last (see decodeGuess).
+// A record decoded in that default path is marked known (its definition came from the known set) or
+// abi (from a contract's ABI), or proxy if it was decoded through a proxy. If nothing decodes it, a
+// guess is tried last (see decodeGuess).
 //
 // A definition that fits only loosely (exactly, but for extra bytes at the end) does not stop the
 // search: the first such fit is remembered and the search goes on. If nothing fits exactly, not
@@ -40,16 +41,12 @@ func (abiCache *AbiCache) decodeRecord(address base.Address, bn base.Blknum, has
 		return found, err
 	}
 	if found != nil {
-		if abiCache.throughProxy(address, bn, hasSelector, found) {
-			found.SetSource(types.SourceProxy)
-		}
+		abiCache.markShared(address, bn, hasSelector, found)
 		return found, nil
 	}
 	if loose == nil && sharedLoose != nil {
 		loose = sharedLoose
-		if abiCache.throughProxy(address, bn, hasSelector, loose) {
-			loose.SetSource(types.SourceProxy)
-		}
+		abiCache.markShared(address, bn, hasSelector, loose)
 	}
 
 	guess, ambiguous := abiCache.decodeGuess(rec, try, false)
@@ -64,6 +61,19 @@ func (abiCache *AbiCache) decodeRecord(address base.Address, bn base.Blknum, has
 	}
 	guess, _ = abiCache.decodeGuess(rec, try, true)
 	return guess, nil
+}
+
+// markShared marks where a definition found in the default path came from: proxy if the record was
+// decoded through a proxy, otherwise known or abi
+func (abiCache *AbiCache) markShared(address base.Address, bn base.Blknum, hasSelector bool, f *types.Function) {
+	switch {
+	case abiCache.throughProxy(address, bn, hasSelector, f):
+		f.SetSource(types.SourceProxy)
+	case f.IsKnown():
+		f.SetSource(types.SourceKnown)
+	default:
+		f.SetSource(types.SourceAbi)
+	}
 }
 
 // keep sorts a try's result: an exact fit is returned; the first loose fit is remembered in loose

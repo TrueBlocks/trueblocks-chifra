@@ -589,6 +589,13 @@ func (s *Function) Pack(callArguments []any) (packed []byte, err error) {
 	return
 }
 
+// SourceKnown marks a definition taken from the known set
+const SourceKnown = "known"
+
+// SourceAbi marks a definition taken from a contract's ABI, from the ABI cache or downloaded. The
+// decoding table is shared across a run, so it may be another contract's ABI, loaded earlier.
+const SourceAbi = "abi"
+
 // SourceVerified marks a definition taken from the contract's own verified ABI (--strict)
 const SourceVerified = "verified"
 

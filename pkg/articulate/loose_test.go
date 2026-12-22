@@ -76,8 +76,8 @@ func Test_Loose_KnownWithExtraBytesWhenNothingFitsExactly(t *testing.T) {
 	tx := &types.Transaction{Input: transferWithNote, To: strictContract}
 	_ = cache.ArticulateTransaction(tx)
 	got := tx.ArticulatedTx
-	if got == nil || got.Name != "transfer" || got.Source() != "" {
-		t.Fatalf("want the known transfer, unmarked, over a guess that also fits loosely; got %v", got)
+	if got == nil || got.Name != "transfer" || got.Source() != types.SourceKnown {
+		t.Fatalf("want the known transfer, marked known, over a guess that also fits loosely; got %v", got)
 	}
 	if string(got.ExtraBytes()[:5]) != "hello" || got.Inputs[1].Value != "1000" {
 		t.Errorf("want the inputs decoded and the note kept as extra bytes, got %q and %v", got.ExtraBytes(), got.Inputs[1].Value)
