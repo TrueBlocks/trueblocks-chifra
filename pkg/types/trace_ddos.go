@@ -13,7 +13,7 @@ import "github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 // addresses involved in the attack; that list was not carried over. See #4031 and
 // https://trueblocks.io/blog/defeating-the-ethereum-ddos-attacks/ for the list.
 const (
-	ddosFirstBlock = base.Blknum(2283440)
+	ddosFirstBlock = base.Blknum(2283416)
 	ddosLastBlock  = base.Blknum(2718436)
 )
 
