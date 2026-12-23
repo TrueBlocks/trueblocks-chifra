@@ -589,23 +589,23 @@ func (s *Function) Pack(callArguments []any) (packed []byte, err error) {
 	return
 }
 
+// SourceAbi marks a definition taken from the contract's own ABI, from the ABI cache or downloaded
+const SourceAbi = "abi"
+
+// SourceProxy marks a record aimed at a proxy and decoded with its implementation's own ABI
+const SourceProxy = "proxy"
+
 // SourceKnown marks a definition taken from the known set
 const SourceKnown = "known"
 
-// SourceAbi marks a definition taken from a contract's ABI, from the ABI cache or downloaded. The
-// decoding table is shared across a run, so it may be another contract's ABI, loaded earlier.
-const SourceAbi = "abi"
-
-// SourceVerified marks a definition taken from the contract's own verified ABI (--strict)
-const SourceVerified = "verified"
+// SourceBorrowed marks a definition taken from another contract's ABI, one loaded earlier in the
+// run, because neither the contract's own ABI nor the known set decoded the record. Its names are
+// that other contract's, and which ABIs a run has loaded depends on what it decoded before.
+const SourceBorrowed = "borrowed"
 
 // SourceGuess marks a record decoded with a bare signature (a name and input types, no more)
 // because nothing else decoded it: the name is a guess
 const SourceGuess = "guess"
-
-// SourceProxy marks a record aimed at a proxy and decoded with its implementation's ABI. Alone in
-// default mode; appended to the source otherwise (verified-proxy).
-const SourceProxy = "proxy"
 
 // IsKnown says whether the definition came from the known set
 func (s *Function) IsKnown() bool {

@@ -35,13 +35,12 @@ func definition(t *testing.T, text string) *types.Function {
 	return &f
 }
 
-// strictCache holds knownTransfer in the shared map, and own as the contract's own ABI (nil: none)
-func strictCache(t *testing.T, strict bool, own []string) *AbiCache {
+// strictCache holds knownTransfer in the known set, and own as the contract's own ABI (nil: none)
+func strictCache(t *testing.T, own []string) *AbiCache {
 	t.Helper()
 	cache := &AbiCache{
 		AbiMap:    abi.SelectorSyncMap{},
 		contracts: &contractCache{hasCode: func(base.Address, base.Blknum) (bool, error) { return true, nil }},
-		Strict:    strict,
 	}
 	known := definition(t, knownTransfer)
 	known.MarkKnown()
@@ -79,53 +78,45 @@ func inputNames(f *types.Function) []string {
 	return names
 }
 
-func Test_Strict_ContractAbiWinsAndIsMarked(t *testing.T) {
-	got := decodeTransfer(t, strictCache(t, true, []string{ownTransfer, ownApprove}))
+// The contract's own ABI comes before the known set, so its own names win
+func Test_Order_OwnAbiWinsAndIsMarkedAbi(t *testing.T) {
+	got := decodeTransfer(t, strictCache(t, []string{ownTransfer, ownApprove}))
 	if names := inputNames(got); names[0] != "dst" || names[1] != "wad" {
-		t.Errorf("strict: want the contract's own names dst, wad; got %v", names)
+		t.Errorf("want the contract's own names dst, wad; got %v", names)
 	}
-	if got.Source() != types.SourceVerified {
-		t.Errorf("strict: want source %q, got %q", types.SourceVerified, got.Source())
-	}
-}
-
-func Test_Strict_DefaultUsesKnownMarkedKnown(t *testing.T) {
-	got := decodeTransfer(t, strictCache(t, false, []string{ownTransfer}))
-	if names := inputNames(got); names[0] != "_to" || names[1] != "_value" {
-		t.Errorf("default: want the known names _to, _value; got %v", names)
-	}
-	if got.Source() != types.SourceKnown {
-		t.Errorf("default: want source %q, got %q", types.SourceKnown, got.Source())
+	if got.Source() != types.SourceAbi {
+		t.Errorf("want source %q, got %q", types.SourceAbi, got.Source())
 	}
 }
 
-func Test_Strict_FallsBackWhenContractAbiLacksIt(t *testing.T) {
-	got := decodeTransfer(t, strictCache(t, true, []string{ownApprove}))
+func Test_Order_KnownWhenOwnAbiLacksIt(t *testing.T) {
+	got := decodeTransfer(t, strictCache(t, []string{ownApprove}))
 	if names := inputNames(got); names[0] != "_to" {
-		t.Errorf("fallback: want the known names, got %v", names)
+		t.Errorf("want the known names, got %v", names)
 	}
 	if got.Source() != types.SourceKnown {
-		t.Errorf("fallback: want source %q, got %q", types.SourceKnown, got.Source())
+		t.Errorf("want source %q, got %q", types.SourceKnown, got.Source())
 	}
 }
 
-func Test_Strict_FallsBackWhenNoContractAbi(t *testing.T) {
-	got := decodeTransfer(t, strictCache(t, true, nil))
+// A contract with no ABI (only a note, or nothing to be had) falls back on the known set
+func Test_Order_KnownWhenNoOwnAbi(t *testing.T) {
+	got := decodeTransfer(t, strictCache(t, nil))
 	if names := inputNames(got); names[0] != "_to" {
-		t.Errorf("no ABI: want the known names, got %v", names)
+		t.Errorf("want the known names, got %v", names)
 	}
 	if got.Source() != types.SourceKnown {
-		t.Errorf("no ABI: want source %q, got %q", types.SourceKnown, got.Source())
+		t.Errorf("want source %q, got %q", types.SourceKnown, got.Source())
 	}
 }
 
-// The mark must not leak into the shared definitions
-func Test_Strict_MarkDoesNotLeak(t *testing.T) {
-	cache := strictCache(t, true, []string{ownTransfer})
+// The mark must not leak into the known definitions
+func Test_Order_MarkDoesNotLeak(t *testing.T) {
+	cache := strictCache(t, nil)
 	_ = decodeTransfer(t, cache)
 	for _, f := range cache.AbiMap.GetValues("0xa9059cbb") {
 		if f.Source() != "" {
-			t.Errorf("shared definition marked %q", f.Source())
+			t.Errorf("known definition marked %q", f.Source())
 		}
 	}
 }
@@ -154,5 +145,61 @@ func Test_Receipt_BadLogDoesNotStopTheRest(t *testing.T) {
 	}
 	if receipt.Logs[1].ArticulatedLog == nil || receipt.Logs[1].ArticulatedLog.Name != "Transfer" {
 		t.Errorf("the log after it should still be decoded")
+	}
+}
+
+// borrowWorld: lender has transfer in its own ABI; borrower has none, so it can only borrow
+func borrowWorld(t *testing.T, withKnown bool) *AbiCache {
+	t.Helper()
+	lender := base.HexToAddress("0x00000000000000000000000000000000000000b1")
+	cache := &AbiCache{
+		AbiMap:    abi.SelectorSyncMap{},
+		contracts: &contractCache{hasCode: func(base.Address, base.Blknum) (bool, error) { return true, nil }},
+		loader: func(address base.Address, m *abi.SelectorSyncMap) error {
+			if address == lender {
+				f := definition(t, ownTransfer)
+				m.AddValue(f.Encoding, f)
+			}
+			return nil // anyone else: a note, no definitions
+		},
+	}
+	if withKnown {
+		f := definition(t, knownTransfer)
+		f.MarkKnown()
+		cache.AbiMap.AddValue(f.Encoding, f)
+	}
+	return cache
+}
+
+func decodeAt(t *testing.T, cache *AbiCache, to string) *types.Function {
+	t.Helper()
+	tx := &types.Transaction{Input: transferInput, To: base.HexToAddress(to), BlockNumber: 100}
+	_ = cache.ArticulateTransaction(tx)
+	return tx.ArticulatedTx
+}
+
+// A contract with no ABI borrows a definition from a contract whose ABI the run has already loaded,
+// and only then: before the lender is met, there is nothing to borrow
+func Test_Order_BorrowedAfterTheLenderIsLoaded(t *testing.T) {
+	cache := borrowWorld(t, false)
+	if got := decodeAt(t, cache, "0xb2"); got != nil {
+		t.Errorf("before the lender is loaded, nothing should decode it; got %v", got)
+	}
+	if got := decodeAt(t, cache, "0xb1"); got == nil || got.Source() != types.SourceAbi {
+		t.Fatalf("the lender decodes its own call, marked abi; got %v", got)
+	}
+	got := decodeAt(t, cache, "0xb3")
+	if got == nil || got.Inputs[0].Name != "dst" || got.Source() != types.SourceBorrowed {
+		t.Errorf("after the lender is loaded, want its definition, marked borrowed; got %v", got)
+	}
+}
+
+// The known set comes before the borrowed pool
+func Test_Order_KnownBeatsBorrowed(t *testing.T) {
+	cache := borrowWorld(t, true)
+	_ = decodeAt(t, cache, "0xb1")
+	got := decodeAt(t, cache, "0xb3")
+	if got == nil || got.Inputs[0].Name != "_to" || got.Source() != types.SourceKnown {
+		t.Errorf("want the known definition, marked known; got %v", got)
 	}
 }

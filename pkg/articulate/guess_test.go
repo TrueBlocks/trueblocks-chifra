@@ -21,8 +21,6 @@ func guessCache(t *testing.T, text string) *AbiCache {
 	}
 	return &AbiCache{
 		AbiMap:    abi.SelectorSyncMap{},
-		loadedMap: abi.AddressSyncMap{},
-		skipMap:   abi.AddressSyncMap{},
 		contracts: &contractCache{hasCode: func(base.Address, base.Blknum) (bool, error) { return false, nil }},
 		guesses:   table,
 	}
