@@ -78,8 +78,35 @@ func (c *contractCache) wasContract(address base.Address, bn base.Blknum, hasSel
 	return was, nil
 }
 
-// ownAbi returns a map holding only the contract's own ABI, read from disk or downloaded, once per
-// run, and adds its definitions to the borrowed pool. It is nil when the record was not aimed at a contract, or the ABI cannot be had.
+// abiUsable makes sure the ABI of the contract a record at block bn is aimed at is loaded, and
+// says whether to decode against it. Not being a contract is not an error: the record is simply
+// not decoded against a contract ABI.
+func (abiCache *AbiCache) abiUsable(address base.Address, bn base.Blknum, hasSelector bool) (bool, error) {
+	if abiCache.skipMap.GetValue(address) {
+		return false, nil
+	}
+
+	isContract, err := abiCache.contracts.wasContract(address, bn, hasSelector)
+	if err != nil {
+		abiCache.skipMap.SetValue(address, true)
+		return false, err
+	}
+	if !isContract {
+		return false, nil
+	}
+
+	if !abiCache.loadedMap.GetValue(address) {
+		if err = abiCache.loadContract(address, &abiCache.AbiMap); err != nil {
+			abiCache.skipMap.SetValue(address, true)
+			return false, err
+		}
+		abiCache.loadedMap.SetValue(address, true)
+	}
+	return true, nil
+}
+
+// ownAbi returns a map holding only the contract's own ABI, read from disk or downloaded once per
+// run, for --strict. It is nil when the record was not aimed at a contract, or the ABI cannot be had.
 // A saved "no ABI" placeholder holds no definition that can fit, so such a contract falls back.
 func (abiCache *AbiCache) ownAbi(address base.Address, bn base.Blknum, hasSelector bool) *abi.SelectorSyncMap {
 	if v, ok := abiCache.ownAbis.Load(address); ok {
@@ -92,11 +119,6 @@ func (abiCache *AbiCache) ownAbi(address base.Address, bn base.Blknum, hasSelect
 		m := &abi.SelectorSyncMap{}
 		if err := abiCache.loadContract(address, m); err == nil {
 			own = m
-			for _, key := range m.Keys() {
-				for _, f := range m.GetValues(key) {
-					abiCache.borrowed.AddValue(key, f)
-				}
-			}
 		}
 	}
 	abiCache.ownAbis.Store(address, own)

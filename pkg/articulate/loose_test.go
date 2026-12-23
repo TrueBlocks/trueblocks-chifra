@@ -114,6 +114,8 @@ func Test_Loose_ContractAbiExactBeatsLooseKnown(t *testing.T) {
 		"inputs":[{"name":"_to","type":"address"}],"outputs":[]}`
 	cache := &AbiCache{
 		AbiMap:    abi.SelectorSyncMap{},
+		loadedMap: abi.AddressSyncMap{},
+		skipMap:   abi.AddressSyncMap{},
 		contracts: &contractCache{hasCode: func(base.Address, base.Blknum) (bool, error) { return true, nil }},
 		proxyOf:   func(base.Address, base.Blknum) (base.Address, error) { return base.Address{}, nil },
 		loader: func(address base.Address, m *abi.SelectorSyncMap) error {

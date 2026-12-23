@@ -8,47 +8,45 @@ import (
 )
 
 // decodeRecord is the one decoding process for transactions, traces and logs. try decodes the record
-// against the definitions in the given map. The order is:
+// against the definitions in the given map. It is tried first with what is already loaded (the known
+// definitions, preloaded); only if nothing fits, and the record was aimed at a contract at its block,
+// is that contract's own ABI loaded and the record tried again. If it still does not fit and the
+// contract is a proxy, its implementation's ABI is loaded and the record tried once more: the proxy
+// is invisible.
 //
-//  1. the contract's own ABI: read from disk, or, if there is neither an ABI nor a note saying it has
-//     none, downloaded once (Sourcify, then Etherscan with a key). Marked abi.
-//  2. if the contract is a proxy, its implementation's own ABI, got the same way: the proxy is
-//     invisible. Marked proxy.
-//  3. the known set. Marked known.
-//  4. another contract's ABI, loaded earlier in the run (the borrowed pool). Marked borrowed.
-//  5. a guess (see decodeGuess). Marked guess.
+// With --strict, the record is first tried with only its contract's own verified ABI (from disk, or
+// downloaded), then, for a proxy, its implementation's. If that fits, it is used and marked verified
+// (or verified-proxy); otherwise decoding goes on as above.
 //
-// So a contract's own names win whenever its ABI can be had. Every contract is asked about once,
-// and from then on its ABI or its note is on disk, so steps 1 to 3 do not depend on which records
-// came before. Step 4 does: it holds what the run happened to load, which is why it comes after
-// the known set and has its own mark.
+// A record decoded in that default path is marked known (its definition came from the known set) or
+// abi (from a contract's ABI), or proxy if it was decoded through a proxy. If nothing decodes it, a
+// guess is tried last (see decodeGuess).
 //
 // A definition that fits only loosely (exactly, but for extra bytes at the end) does not stop the
 // search: the first such fit is remembered and the search goes on. If nothing fits exactly, not
 // even a guess, the remembered fit is used, its extra bytes shown; failing that, a guess that
 // fits loosely.
 func (abiCache *AbiCache) decodeRecord(address base.Address, bn base.Blknum, hasSelector bool, rec record, try func(*abi.SelectorSyncMap) (*types.Function, error)) (*types.Function, error) {
-	found, loose := abiCache.decodeOwn(address, bn, hasSelector, try)
+	var loose *types.Function
+	if abiCache.Strict {
+		found, verifiedLoose := abiCache.decodeVerified(address, bn, hasSelector, try)
+		if found != nil {
+			return found, nil
+		}
+		loose = verifiedLoose
+	}
+
+	found, sharedLoose, err := abiCache.decodeShared(address, bn, hasSelector, try)
+	if err != nil {
+		return found, err
+	}
 	if found != nil {
+		abiCache.markShared(address, bn, hasSelector, found)
 		return found, nil
 	}
-
-	f, err := try(&abiCache.AbiMap)
-	if err != nil {
-		return f, err
-	}
-	if f != nil {
-		f.SetSource(types.SourceKnown)
-		if found = keep(f, &loose); found != nil {
-			return found, nil
-		}
-	}
-
-	if f, err := try(&abiCache.borrowed); err == nil && f != nil {
-		f.SetSource(types.SourceBorrowed)
-		if found = keep(f, &loose); found != nil {
-			return found, nil
-		}
+	if loose == nil && sharedLoose != nil {
+		loose = sharedLoose
+		abiCache.markShared(address, bn, hasSelector, loose)
 	}
 
 	guess, ambiguous := abiCache.decodeGuess(rec, try, false)
@@ -65,6 +63,22 @@ func (abiCache *AbiCache) decodeRecord(address base.Address, bn base.Blknum, has
 	return guess, nil
 }
 
+// markShared marks where a definition found in the default path came from: known (the known set),
+// abi (the contract's own ABI), proxy (its implementation's ABI), or borrowed (another contract's
+// ABI, loaded earlier in the run: the table is shared). Known definitions never cost a proxy lookup.
+func (abiCache *AbiCache) markShared(address base.Address, bn base.Blknum, hasSelector bool, f *types.Function) {
+	switch {
+	case f.IsKnown():
+		f.SetSource(types.SourceKnown)
+	case abiCache.loadedMap.GetValue(address) && holds(abiCache.ownAbi(address, bn, hasSelector), f):
+		f.SetSource(types.SourceAbi)
+	case abiCache.fromImplementation(address, bn, hasSelector, f):
+		f.SetSource(types.SourceProxy)
+	default:
+		f.SetSource(types.SourceBorrowed)
+	}
+}
+
 // keep sorts a try's result: an exact fit is returned; the first loose fit is remembered in loose
 func keep(found *types.Function, loose **types.Function) *types.Function {
 	if found == nil {
@@ -79,20 +93,52 @@ func keep(found *types.Function, loose **types.Function) *types.Function {
 	return found
 }
 
-// decodeOwn tries the contract's own ABI, then, for a proxy, its implementation's. The remembered
-// implementation is tried first; if its ABI does not fit, the node is asked again at this block in
-// case the proxy was upgraded. A contract whose own ABI fits costs no proxy lookup. It returns an
-// exact fit, or else the first loose fit.
-func (abiCache *AbiCache) decodeOwn(address base.Address, bn base.Blknum, hasSelector bool, try func(*abi.SelectorSyncMap) (*types.Function, error)) (found, loose *types.Function) {
+// decodeVerified tries the contract's own verified ABI, then its implementation's (--strict). It
+// returns an exact fit, or else the first loose fit.
+func (abiCache *AbiCache) decodeVerified(address base.Address, bn base.Blknum, hasSelector bool, try func(*abi.SelectorSyncMap) (*types.Function, error)) (found, loose *types.Function) {
 	if own := abiCache.ownAbi(address, bn, hasSelector); own != nil {
 		if f, err := try(own); err == nil && f != nil {
-			f.SetSource(types.SourceAbi)
+			f.SetSource(types.SourceVerified)
 			if found = keep(f, &loose); found != nil {
 				return found, nil
 			}
 		}
 	}
+	if impl := abiCache.implementation(address, bn, hasSelector, false); !impl.IsZero() {
+		if own := abiCache.ownAbi(impl, bn, true); own != nil {
+			if f, err := try(own); err == nil && f != nil {
+				f.SetSource(types.SourceVerified + "-" + types.SourceProxy)
+				if found = keep(f, &loose); found != nil {
+					return found, nil
+				}
+			}
+		}
+	}
+	return nil, loose
+}
 
+// decodeShared tries the shared definitions, loading the contract's ABI and then, for a proxy, its
+// implementation's ABI, when nothing fits exactly. It returns an exact fit, or else the first
+// loose fit.
+func (abiCache *AbiCache) decodeShared(address base.Address, bn base.Blknum, hasSelector bool, try func(*abi.SelectorSyncMap) (*types.Function, error)) (found, loose *types.Function, err error) {
+	if f, err := try(&abiCache.AbiMap); err != nil {
+		return f, loose, err
+	} else if found = keep(f, &loose); found != nil {
+		return found, nil, nil
+	}
+
+	usable, err := abiCache.abiUsable(address, bn, hasSelector)
+	if err != nil || !usable {
+		return nil, loose, err
+	}
+	if f, err := try(&abiCache.AbiMap); err != nil {
+		return f, loose, err
+	} else if found = keep(f, &loose); found != nil {
+		return found, nil, nil
+	}
+
+	// The remembered implementation first; if it has one and its ABI does not fit, ask again at
+	// this block in case the proxy was upgraded. A contract that is not a proxy is asked once.
 	tried := base.Address{}
 	for _, fresh := range []bool{false, true} {
 		if fresh && tried.IsZero() {
@@ -103,16 +149,16 @@ func (abiCache *AbiCache) decodeOwn(address base.Address, bn base.Blknum, hasSel
 			continue
 		}
 		tried = impl
-		if own := abiCache.ownAbi(impl, bn, true); own != nil {
-			if f, err := try(own); err == nil && f != nil {
-				f.SetSource(types.SourceProxy)
-				if found = keep(f, &loose); found != nil {
-					return found, nil
-				}
-			}
+		if usable, err := abiCache.abiUsable(impl, bn, true); err != nil || !usable {
+			continue
+		}
+		if f, err := try(&abiCache.AbiMap); err != nil {
+			return f, loose, err
+		} else if found = keep(f, &loose); found != nil {
+			return found, nil, nil
 		}
 	}
-	return nil, loose
+	return nil, loose, nil
 }
 
 // record is what the guesses need to know about a record: its four-byte or topic, its data (hex,
