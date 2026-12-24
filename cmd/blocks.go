@@ -55,7 +55,8 @@ Notes:
   - With more than one --topic, a log matches if any of them appears in any of its topics.
   - The --decache option removes the block(s), all transactions in those block(s), and all traces in those transactions from the cache.
   - The --withdrawals option is only available on certain chains. It is ignored otherwise.
-  - The --traces option requires your RPC to provide trace data. See the README for more information.`
+  - The --traces option requires your RPC to provide trace data. See the README for more information.
+  - The --max_traces option is deprecated, there is no replacement.`
 
 func init() {
 	var capabilities caps.Capability // capabilities for chifra blocks
@@ -81,10 +82,11 @@ One of [ from | to | reward ]`)
 	blocksCmd.Flags().BoolVarP(&blocksPkg.GetOptions().Count, "count", "U", false, `display only the count of appearances for --addrs or --uniq`)
 	blocksCmd.Flags().BoolVarP(&blocksPkg.GetOptions().CacheTxs, "cache_txs", "X", false, `force a write of the block's transactions to the cache (slow)`)
 	blocksCmd.Flags().BoolVarP(&blocksPkg.GetOptions().CacheTraces, "cache_traces", "R", false, `force a write of the block's traces to the cache (slower)`)
-	blocksCmd.Flags().Uint64VarP(&blocksPkg.GetOptions().MaxTraces, "max_traces", "", 250, `for --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace (hidden)`)
+	blocksCmd.Flags().Uint64VarP(&blocksPkg.GetOptions().MaxTraces, "max_traces", "", 250, `deprecated, there is no replacement (hidden)`)
 	if !base.IsTestMode() {
 		_ = blocksCmd.Flags().MarkHidden("max_traces")
 	}
+	_ = blocksCmd.Flags().MarkDeprecated("max_traces", "The --max_traces option has been deprecated.")
 	globals.InitGlobals("blocks", blocksCmd, &blocksPkg.GetOptions().Globals, capabilities)
 
 	blocksCmd.SetUsageTemplate(UsageWithNotes(notesBlocks))

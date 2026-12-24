@@ -45,7 +45,7 @@ type BlocksOptions struct {
 	Count       bool                     `json:"count,omitempty"`       // Display only the count of appearances for --addrs or --uniq
 	CacheTxs    bool                     `json:"cacheTxs,omitempty"`    // Force a write of the block's transactions to the cache (slow)
 	CacheTraces bool                     `json:"cacheTraces,omitempty"` // Force a write of the block's traces to the cache (slower)
-	MaxTraces   uint64                   `json:"maxTraces,omitempty"`   // For --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace
+	MaxTraces   uint64                   `json:"maxTraces,omitempty"`   // Deprecated, there is no replacement
 	Globals     globals.GlobalOptions    `json:"globals,omitempty"`     // The global options
 	Conn        *rpc.Connection          `json:"conn,omitempty"`        // The connection to the RPC server
 	BadFlag     error                    `json:"badFlag,omitempty"`     // An error flag if needed
@@ -74,7 +74,6 @@ func (opts *BlocksOptions) testLog() {
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
 	logger.TestLog(opts.CacheTxs, "CacheTxs: ", opts.CacheTxs)
 	logger.TestLog(opts.CacheTraces, "CacheTraces: ", opts.CacheTraces)
-	logger.TestLog(opts.MaxTraces != 250, "MaxTraces: ", opts.MaxTraces)
 	opts.Conn.TestLog()
 	opts.Globals.TestLog()
 }

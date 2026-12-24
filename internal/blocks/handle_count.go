@@ -59,11 +59,7 @@ func (opts *BlocksOptions) HandleCount(rCtx *output.RenderCtx) error {
 				}
 
 				if opts.Traces {
-					traceReq := rpc.TraceRequest{
-						Scope:       rpc.PerBlock,
-						Mode:        rpc.AllTraces,
-						BlockNumber: bn,
-					}
+					traceReq := rpc.BlockTraces(bn, rpc.HideAttack)
 					traces, _, err := opts.Conn.GetTraces(traceReq)
 					blockCount.TracesCnt = uint64(len(traces))
 					if err != nil {

@@ -62,11 +62,7 @@ func (opts *TransactionsOptions) HandleLogs(rCtx *output.RenderCtx) error {
 					var tx *types.Transaction
 					var err error
 					if opts.Traces {
-						traceReq := rpc.TraceRequest{
-							Scope: rpc.PerTx,
-							Mode:  rpc.AllTraces,
-							App:   &app,
-						}
+						traceReq := rpc.TxTraces(&app, rpc.HideAttack)
 						_, tx, err = opts.Conn.GetTraces(traceReq)
 					} else {
 						tx, err = opts.Conn.GetTransactionByAppearance(&app)

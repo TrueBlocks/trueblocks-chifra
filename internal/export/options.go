@@ -49,7 +49,7 @@ type ExportOptions struct {
 	Count       bool                  `json:"count,omitempty"`       // For --appearances mode only, display only the count of records
 	FirstRecord uint64                `json:"firstRecord,omitempty"` // The first record to process
 	MaxRecords  uint64                `json:"maxRecords,omitempty"`  // The maximum number of records to process
-	MaxTraces   uint64                `json:"maxTraces,omitempty"`   // For --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace
+	MaxTraces   uint64                `json:"maxTraces,omitempty"`   // Deprecated, there is no replacement
 	Relevant    bool                  `json:"relevant,omitempty"`    // Deprecated, there is no replacement
 	AllLogs     bool                  `json:"allLogs,omitempty"`     // Show every log in each transaction, not only the logs that mention one of the exported addresses
 	Emitter     []string              `json:"emitter,omitempty"`     // For the --logs and --approvals options only, filter logs to show only those logs emitted by the given address(es)
@@ -101,7 +101,6 @@ func (opts *ExportOptions) testLog() {
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
 	logger.TestLog(opts.FirstRecord != 0, "FirstRecord: ", opts.FirstRecord)
 	logger.TestLog(opts.MaxRecords != 250, "MaxRecords: ", opts.MaxRecords)
-	logger.TestLog(opts.MaxTraces != 250, "MaxTraces: ", opts.MaxTraces)
 	logger.TestLog(opts.AllLogs, "AllLogs: ", opts.AllLogs)
 	logger.TestLog(len(opts.Emitter) > 0, "Emitter: ", opts.Emitter)
 	logger.TestLog(len(opts.Topic) > 0, "Topic: ", opts.Topic)

@@ -74,11 +74,7 @@ func (opts *TracesOptions) HandleFilter(rCtx *output.RenderCtx) error {
 
 					} else {
 						for _, tx := range block.Transactions {
-							traceReq := rpc.TraceRequest{
-								Scope: rpc.PerTx,
-								Mode:  rpc.AllTraces,
-								Tx:    &tx,
-							}
+							traceReq := rpc.TxTracesOf(&tx, rpc.HideAttack)
 							if traces, _, err := opts.Conn.GetTraces(traceReq); err != nil {
 								delete(thisMap, app)
 								return fmt.Errorf("block at %s returned an error: %w", app.Orig(), err)

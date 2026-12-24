@@ -79,11 +79,7 @@ func GetUniqAddressesInBlock(chain, flow string, conn *rpc.Connection, procFunc 
 			}
 
 			for _, trans := range block.Transactions {
-				traceReq := rpc.TraceRequest{
-					Scope: rpc.PerTx,
-					Mode:  rpc.AllTraces,
-					Tx:    &trans,
-				}
+				traceReq := rpc.TxTracesOf(&trans, rpc.HideAttack)
 				if trans.Traces, _, err = conn.GetTraces(traceReq); err != nil {
 					return err
 				}
@@ -207,8 +203,8 @@ func traceReason(traceId base.Tracenum, trace *types.Trace, r string) string {
 func uniqFromTracesDetails(chain string, procFunc UniqProcFunc, flow string, traces []types.Trace, ts base.Timestamp, addrMap AddressBooleanMap, conn *rpc.Connection) (err error) {
 	_ = chain // linter
 	for _, trace := range traces {
-		if skipTrace(&trace) {
-			continue
+		if skipTrace(&trace) || types.IsDdosTrace(&trace) {
+			continue // the placeholder for an attack transaction names no real address
 		}
 		traceid := trace.TraceIndex
 		bn := base.Blknum(trace.BlockNumber)

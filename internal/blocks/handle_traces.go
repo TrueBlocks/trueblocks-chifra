@@ -60,12 +60,7 @@ func (opts *BlocksOptions) HandleTraces(rCtx *output.RenderCtx) error {
 
 				iterFunc := func(app types.Appearance, value *types.Transaction) error {
 					bn := base.Blknum(app.BlockNumber)
-					traceReq := rpc.TraceRequest{
-						Scope:       rpc.PerBlock,
-						Mode:        rpc.HideAttack,
-						BlockNumber: bn,
-						MaxTraces:   opts.MaxTraces,
-					}
+					traceReq := rpc.BlockTraces(bn, rpc.HideAttack)
 					if traces, _, err := opts.Conn.GetTraces(traceReq); err != nil {
 						errMutex.Lock()
 						defer errMutex.Unlock()

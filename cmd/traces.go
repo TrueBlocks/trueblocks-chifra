@@ -51,7 +51,8 @@ Notes:
   - This tool checks for valid input syntax, but does not check that the transaction requested actually exists.
   - If the queried node does not store historical state, the results for most older transactions are undefined.
   - A bang separated filter has the following fields (at least one of which is required) and is separated with a bang (!): fromBlk, toBlk, fromAddr, toAddr, after, count.
-  - This command requires your RPC to provide trace data. See the README for more information.`
+  - This command requires your RPC to provide trace data. See the README for more information.
+  - The --max_traces option is deprecated, there is no replacement.`
 
 func init() {
 	var capabilities caps.Capability // capabilities for chifra traces
@@ -66,10 +67,11 @@ func init() {
 	tracesCmd.Flags().BoolVarP(&tracesPkg.GetOptions().Strict, "strict", "", false, `with --articulate, decode with each contract's own verified ABI first, falling back to known definitions`)
 	tracesCmd.Flags().StringVarP(&tracesPkg.GetOptions().Filter, "filter", "f", "", `call the node's trace_filter routine with bang-separated filter`)
 	tracesCmd.Flags().BoolVarP(&tracesPkg.GetOptions().Count, "count", "U", false, `display only the number of traces for the transaction (fast)`)
-	tracesCmd.Flags().Uint64VarP(&tracesPkg.GetOptions().MaxTraces, "max_traces", "", 250, `a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace (hidden)`)
+	tracesCmd.Flags().Uint64VarP(&tracesPkg.GetOptions().MaxTraces, "max_traces", "", 250, `deprecated, there is no replacement (hidden)`)
 	if !base.IsTestMode() {
 		_ = tracesCmd.Flags().MarkHidden("max_traces")
 	}
+	_ = tracesCmd.Flags().MarkDeprecated("max_traces", "The --max_traces option has been deprecated.")
 	globals.InitGlobals("traces", tracesCmd, &tracesPkg.GetOptions().Globals, capabilities)
 
 	tracesCmd.SetUsageTemplate(UsageWithNotes(notesTraces))

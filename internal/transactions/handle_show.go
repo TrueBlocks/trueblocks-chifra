@@ -60,12 +60,7 @@ func (opts *TransactionsOptions) HandleShow(rCtx *output.RenderCtx) (err error) 
 					var tx *types.Transaction
 					var err error
 					if opts.Traces {
-						traceReq := rpc.TraceRequest{
-							Scope:     rpc.PerTx,
-							Mode:      rpc.HideAttack,
-							App:       &app,
-							MaxTraces: opts.MaxTraces,
-						}
+						traceReq := rpc.TxTraces(&app, rpc.HideAttack)
 						_, tx, err = opts.Conn.GetTraces(traceReq)
 					} else {
 						tx, err = opts.Conn.GetTransactionByAppearance(&app)

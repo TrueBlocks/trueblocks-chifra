@@ -35,7 +35,7 @@ type TracesOptions struct {
 	Strict         bool                     `json:"strict,omitempty"`         // With --articulate, decode with each contract's own verified ABI first, falling back to known definitions
 	Filter         string                   `json:"filter,omitempty"`         // Call the node's trace_filter routine with bang-separated filter
 	Count          bool                     `json:"count,omitempty"`          // Display only the number of traces for the transaction (fast)
-	MaxTraces      uint64                   `json:"maxTraces,omitempty"`      // A mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace
+	MaxTraces      uint64                   `json:"maxTraces,omitempty"`      // Deprecated, there is no replacement
 	Globals        globals.GlobalOptions    `json:"globals,omitempty"`        // The global options
 	Conn           *rpc.Connection          `json:"conn,omitempty"`           // The connection to the RPC server
 	BadFlag        error                    `json:"badFlag,omitempty"`        // An error flag if needed
@@ -54,7 +54,6 @@ func (opts *TracesOptions) testLog() {
 	logger.TestLog(opts.Strict, "Strict: ", opts.Strict)
 	logger.TestLog(len(opts.Filter) > 0, "Filter: ", opts.Filter)
 	logger.TestLog(opts.Count, "Count: ", opts.Count)
-	logger.TestLog(opts.MaxTraces != 250, "MaxTraces: ", opts.MaxTraces)
 	opts.Conn.TestLog()
 	opts.Globals.TestLog()
 }

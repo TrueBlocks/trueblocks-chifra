@@ -13,80 +13,198 @@ import (
 
 // GetTraces is the one way to ask the node for traces. Every trace request, for a whole block
 // or for one transaction, comes through here, so how the fall 2016 attack on mainnet is handled
-// (see pkg/types/trace_ddos.go) is decided in one place. Callers build a TraceRequest in a local
-// variable and pass it in.
+// (see pkg/types/trace_ddos.go) is decided in one place. Callers build a request with
+// BlockTraces, TxTraces or TxTracesOf in a local variable and pass it in.
 
-// TraceScope says whether a request is for one transaction's traces or a whole block's
-type TraceScope int
+// TraceMode says what to do with the traces of attack transactions. Its field is private, so
+// AllTraces and HideAttack are the only values outside this package; the empty value is refused.
+type TraceMode struct{ v uint8 }
 
-const (
-	// PerTx asks for one transaction's traces (trace_transaction)
-	PerTx TraceScope = iota
-	// PerBlock asks for every trace in a block in one request (trace_block)
-	PerBlock
-)
-
-// TraceMode says what to do with the traces of attack transactions
-type TraceMode int
-
-const (
+var (
 	// AllTraces returns every trace as the node gives it. The scraper must always use it:
 	// hiding anything there would change the index.
-	AllTraces TraceMode = iota
-	// HideAttack replaces an attack transaction's traces with one placeholder trace
-	// (types.NewDdosTrace)
-	HideAttack
+	AllTraces = TraceMode{1}
+	// HideAttack never traces a transaction listed in shanghai.csv: it returns one placeholder
+	// trace for it instead (types.NewDdosTrace). See pkg/types/shanghai.go.
+	HideAttack = TraceMode{2}
 )
 
-// TraceRequest describes one trace request. A PerTx request names either the appearance (the
-// transaction is read for you) or a transaction you already have.
+// traceScope says whether a request is for one transaction's traces or a whole block's. It is
+// set by the constructor the caller picks.
+type traceScope uint8
+
+const (
+	perTx    traceScope = iota // trace_transaction
+	perBlock                   // trace_block
+)
+
+// TraceRequest describes one trace request. Its fields are private: build one with BlockTraces,
+// TxTraces or TxTracesOf.
 type TraceRequest struct {
-	Scope       TraceScope
-	Mode        TraceMode
-	BlockNumber base.Blknum        // PerBlock: the block
-	App         *types.Appearance  // PerTx: the transaction at this appearance
-	Tx          *types.Transaction // PerTx: or this transaction, already read
-	MaxTraces   uint64             // HideAttack: more traces than this marks an attack transaction
+	scope       traceScope
+	mode        TraceMode
+	blockNumber base.Blknum        // perBlock: the block
+	app         *types.Appearance  // perTx: the transaction at this appearance
+	tx          *types.Transaction // perTx: or this transaction, already read
 }
 
-// GetTraces returns the traces the request asks for and, for a PerTx request, the transaction:
-// read from App (with its traces also in tx.Traces), or the Tx passed in. For a PerBlock request
-// the transaction is nil.
+// BlockTraces asks for every trace in the block, in one request
+func BlockTraces(bn base.Blknum, mode TraceMode) TraceRequest {
+	return TraceRequest{scope: perBlock, mode: mode, blockNumber: bn}
+}
+
+// TxTraces asks for the traces of the transaction at the appearance; GetTraces reads the
+// transaction too and returns it
+func TxTraces(app *types.Appearance, mode TraceMode) TraceRequest {
+	return TraceRequest{scope: perTx, mode: mode, app: app}
+}
+
+// TxTracesOf asks for the traces of a transaction the caller has already read
+func TxTracesOf(tx *types.Transaction, mode TraceMode) TraceRequest {
+	return TraceRequest{scope: perTx, mode: mode, tx: tx}
+}
+
+// check refuses a request that was not built by one of the constructors, or was given nil
+func (req TraceRequest) check() error {
+	if req.mode != AllTraces && req.mode != HideAttack {
+		return errors.New("a trace request needs a mode: rpc.AllTraces or rpc.HideAttack")
+	}
+	if req.scope == perTx && req.app == nil && req.tx == nil {
+		return errors.New("a transaction trace request needs an appearance or a transaction")
+	}
+	return nil
+}
+
+// GetTraces returns the traces the request asks for and, for a transaction request, the
+// transaction: read from the appearance (with its traces also in tx.Traces), or the one passed
+// in. For a block request the transaction is nil.
 func (conn *Connection) GetTraces(req TraceRequest) ([]types.Trace, *types.Transaction, error) {
+	if err := req.check(); err != nil {
+		return nil, nil, err
+	}
+
 	switch {
-	case req.Scope == PerBlock:
-		traces, err := conn.getTracesByBlockNumber(req.BlockNumber)
-		if err == nil && req.Mode == HideAttack {
-			traces = types.ReplaceDdosTraces(conn.Chain, traces, req.MaxTraces)
+	case req.scope == perBlock:
+		if req.mode == HideAttack {
+			if listed, err := types.BlockHasListedAttack(conn.Chain, req.blockNumber); err != nil {
+				return nil, nil, err
+			} else if listed {
+				if traces, ok := conn.cachedTraces(req.blockNumber, base.NOPOSN); ok {
+					return traces, nil, nil // real traces, cached by an earlier run with TB_READ_DDOS
+				}
+				traces, err := conn.getBlockTracesOneByOne(req.blockNumber)
+				return traces, nil, err
+			}
 		}
+		traces, err := conn.getTracesByBlockNumber(req.blockNumber)
 		return traces, nil, err
 
-	case req.Tx != nil:
+	case req.tx != nil:
 		traces, err := conn.getTxTraces(req)
-		return traces, req.Tx, err
+		return traces, req.tx, err
 
-	case req.App != nil:
-		tx, err := conn.getTransactionByAppearance(req.App, &req)
+	default:
+		tx, err := conn.getTransactionByAppearance(req.app, &req)
 		if err != nil || tx == nil {
 			return nil, tx, err
 		}
 		return tx.Traces, tx, nil
-
-	default:
-		return nil, nil, errors.New("a per-transaction trace request needs an appearance or a transaction")
 	}
 }
 
-// getTxTraces fetches the traces of req.Tx and applies the request's mode
+// getTxTraces fetches the traces of req.tx, or with HideAttack returns the placeholder trace if
+// the transaction is listed in shanghai.csv
 func (conn *Connection) getTxTraces(req TraceRequest) ([]types.Trace, error) {
-	traces, err := conn.getTracesByTransactionHash(req.Tx.Hash.Hex(), req.Tx)
-	if err != nil || req.Mode == AllTraces {
-		return traces, err
+	if req.mode == HideAttack {
+		if listed, err := types.IsListedAttack(conn.Chain, req.tx.BlockNumber, req.tx.TransactionIndex); err != nil {
+			return nil, err
+		} else if listed {
+			if traces, ok := conn.cachedTraces(req.tx.BlockNumber, req.tx.TransactionIndex); ok {
+				return traces, nil // real traces, cached by an earlier run with TB_READ_DDOS
+			}
+			return []types.Trace{types.NewDdosTrace(req.tx)}, nil
+		}
 	}
-	withTraces := *req.Tx
-	withTraces.Traces = traces
-	if types.IsDdosTransaction(conn.Chain, &withTraces, req.MaxTraces) {
-		return []types.Trace{types.NewDdosTrace(req.Tx)}, nil
+	return conn.getTracesByTransactionHash(req.tx.Hash.Hex(), req.tx)
+}
+
+// cachedTraces returns the traces cached for a transaction, or for a whole block when txid is
+// base.NOPOSN, without asking the node. A listed attack transaction is only in the cache if an
+// earlier run traced it with TB_READ_DDOS set; then its real traces are shown, not the placeholder.
+func (conn *Connection) cachedTraces(bn base.Blknum, txid base.Txnum) ([]types.Trace, bool) {
+	traceGroup := &types.TraceGroup{
+		BlockNumber:      bn,
+		TransactionIndex: txid,
 	}
-	return traces, nil
+	if err := conn.ReadFromCache(traceGroup); err != nil {
+		return nil, false
+	}
+	return traceGroup.Traces, true
+}
+
+// getBlockTracesOneByOne is for a block holding a transaction listed in shanghai.csv. Asking for
+// the whole block would trace the listed one too, so each transaction is asked for on its own
+// and each listed one gets the placeholder trace. The block and uncle reward traces, which a
+// whole-block request returns after the transactions' traces, are built from the block itself.
+func (conn *Connection) getBlockTracesOneByOne(bn base.Blknum) ([]types.Trace, error) {
+	block, err := conn.GetBlockBodyByNumber(bn)
+	if err != nil {
+		return nil, err
+	}
+	traces := make([]types.Trace, 0, len(block.Transactions)+2)
+	for i := range block.Transactions {
+		tx := &block.Transactions[i]
+		txReq := TxTracesOf(tx, HideAttack)
+		txTraces, err := conn.getTxTraces(txReq)
+		if err != nil {
+			return nil, err
+		}
+		traces = append(traces, txTraces...)
+	}
+	rewards, err := conn.rewardTraces(&block)
+	if err != nil {
+		return nil, err
+	}
+	return append(traces, rewards...), nil
+}
+
+// rewardTraces builds the reward traces the node returns at the end of a whole-block request: one
+// for the miner (the block reward plus 1/32 of it for each uncle included) and one for each uncle's
+// miner (the block reward times (8 + uncle's block number - block number) / 8). Fees are not part
+// of them.
+func (conn *Connection) rewardTraces(block *types.Block) ([]types.Trace, error) {
+	blockReward := conn.getBlockReward(block.BlockNumber)
+	if blockReward.Sign() == 0 {
+		return nil, nil
+	}
+	uncles, err := conn.GetUncleBodiesByNumber(block.BlockNumber)
+	if err != nil {
+		return nil, err
+	}
+
+	reward := func(author base.Address, rewardType string, value *base.Wei) types.Trace {
+		return types.Trace{
+			BlockHash:    block.Hash,
+			BlockNumber:  block.BlockNumber,
+			Timestamp:    block.Timestamp,
+			TraceAddress: []uint64{},
+			TraceType:    "reward",
+			Action: &types.TraceAction{
+				Author:     author,
+				RewardType: rewardType,
+				Value:      *value,
+			},
+			Result: &types.TraceResult{},
+		}
+	}
+
+	nephew := new(base.Wei).Mul(blockReward, base.NewWei(int64(len(uncles))))
+	nephew = new(base.Wei).Div(nephew, base.NewWei(32))
+	ret := []types.Trace{reward(block.Miner, "block", new(base.Wei).Add(blockReward, nephew))}
+	for _, uncle := range uncles {
+		value := new(base.Wei).Mul(blockReward, base.NewWei(int64(uncle.BlockNumber+8-block.BlockNumber)))
+		value = new(base.Wei).Div(value, base.NewWei(8))
+		ret = append(ret, reward(uncle.Miner, "uncle", value))
+	}
+	return ret, nil
 }

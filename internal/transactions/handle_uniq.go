@@ -43,11 +43,7 @@ func (opts *TransactionsOptions) HandleUniq(rCtx *output.RenderCtx) (err error) 
 				bn := base.Blknum(app.BlockNumber)
 				ts := opts.Conn.GetBlockTimestamp(bn)
 				addrMap := make(uniq.AddressBooleanMap)
-				traceReq := rpc.TraceRequest{
-					Scope: rpc.PerTx,
-					Mode:  rpc.AllTraces,
-					App:   &app,
-				}
+				traceReq := rpc.TxTraces(&app, rpc.HideAttack)
 				if _, trans, err := opts.Conn.GetTraces(traceReq); err != nil {
 					errorChan <- err
 				} else {

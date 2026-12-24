@@ -57,12 +57,7 @@ func (opts *TracesOptions) HandleShow(rCtx *output.RenderCtx) error {
 				}
 
 				iterFunc := func(app types.Appearance, value *types.Transaction) error {
-					traceReq := rpc.TraceRequest{
-						Scope:     rpc.PerTx,
-						Mode:      rpc.HideAttack,
-						App:       &app,
-						MaxTraces: opts.MaxTraces,
-					}
+					traceReq := rpc.TxTraces(&app, rpc.HideAttack)
 					if _, tx, err := opts.Conn.GetTraces(traceReq); err != nil {
 						delete(thisMap, app)
 						return fmt.Errorf("transaction at %s returned an error: %w", app.Orig(), err)

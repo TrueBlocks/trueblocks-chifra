@@ -79,11 +79,7 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 					}
 				} else {
 					logger.TestLog(true, "Top-level ETH transfer debugFailed to reconcile, falling back to traces")
-					traceReq := rpc.TraceRequest{
-						Scope: rpc.PerTx,
-						Mode:  rpc.AllTraces,
-						Tx:    trans,
-					}
+					traceReq := rpc.TxTracesOf(trans, rpc.HideAttack)
 					if traces, _, err := r.Connection.GetTraces(traceReq); err != nil {
 						debugFail(4)
 						logger.TestLog(true, "Error getting traces:", err)
@@ -103,6 +99,11 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 								logger.TestLog(true, "Error in trialBalance for traces:", err)
 								return nil, err
 							} else {
+								if len(traces) == 1 && types.IsDdosTrace(&traces[0]) && traceStmt.CorrectingReasons != "" {
+									// an attack transaction's traces were skipped (shanghai.csv), which is
+									// likely why this needed correcting; TB_READ_DDOS traces it instead
+									traceStmt.CorrectingReasons += "attackTracingOff,"
+								}
 								if traceStmt.IsMaterial() { // Append even if not reconciled
 									reportProgress(traceStmt, true)
 									logger.TestLog(true, "Trace-based statement is material - appending. reconciled:", traceStmt.Reconciled())

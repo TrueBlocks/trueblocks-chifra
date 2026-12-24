@@ -64,12 +64,7 @@ func (opts *ExportOptions) HandleTraces(rCtx *output.RenderCtx, monitorArray []m
 					}
 
 					iterFunc := func(app types.Appearance, value *[]*types.Trace) error {
-						traceReq := rpc.TraceRequest{
-							Scope:     rpc.PerTx,
-							Mode:      rpc.HideAttack,
-							App:       &app,
-							MaxTraces: opts.MaxTraces,
-						}
+						traceReq := rpc.TxTraces(&app, rpc.HideAttack)
 						if _, tx, err := opts.Conn.GetTraces(traceReq); err != nil {
 							return err
 						} else {

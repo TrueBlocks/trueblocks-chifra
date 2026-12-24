@@ -69,7 +69,7 @@ func (conn *Connection) getTransactionByAppearance(app *types.Appearance, traceR
 	}
 	if err := conn.ReadFromCache(tx); err == nil {
 		if traceReq != nil {
-			traceReq.Tx = tx
+			traceReq.tx = tx
 			traces, err := conn.getTxTraces(*traceReq)
 			if err != nil {
 				return nil, err
@@ -132,7 +132,7 @@ func (conn *Connection) getTransactionByAppearance(app *types.Appearance, traceR
 
 	err = conn.WriteToCache(trans, walk.Cache_Transactions, blockTs)
 	if err == nil && traceReq != nil {
-		traceReq.Tx = trans
+		traceReq.tx = trans
 		if traces, err := conn.getTxTraces(*traceReq); err != nil {
 			return nil, err
 		} else {

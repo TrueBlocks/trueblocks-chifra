@@ -64,6 +64,7 @@ Notes:
   - The --traces option requires your RPC to provide trace data. See the README for more information.
   - The accounting options (--statements, --transfers, --assets) require one address and an archive node, and may be combined with --traces but not with each other.
   - The accounting options do not support --first_record or --reversed. On chains other than mainnet, spot prices are reported as 1.00.
+  - The --max_traces option is deprecated, there is no replacement.
   - The --relevant option is deprecated, there is no replacement.
   - The --flow option is deprecated, there is no replacement.`
 
@@ -94,7 +95,7 @@ func init() {
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Count, "count", "U", false, `for --appearances mode only, display only the count of records`)
 	exportCmd.Flags().Uint64VarP(&exportPkg.GetOptions().FirstRecord, "first_record", "c", 0, `the first record to process`)
 	exportCmd.Flags().Uint64VarP(&exportPkg.GetOptions().MaxRecords, "max_records", "e", 250, `the maximum number of records to process`)
-	exportCmd.Flags().Uint64VarP(&exportPkg.GetOptions().MaxTraces, "max_traces", "", 250, `for --traces only, a mainnet transaction in the fall 2016 DDoS window with more than this many traces is shown as one placeholder trace (hidden)`)
+	exportCmd.Flags().Uint64VarP(&exportPkg.GetOptions().MaxTraces, "max_traces", "", 250, `deprecated, there is no replacement (hidden)`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().Relevant, "relevant", "N", false, `deprecated, there is no replacement`)
 	exportCmd.Flags().BoolVarP(&exportPkg.GetOptions().AllLogs, "all_logs", "", false, `show every log in each transaction, not only the logs that mention one of the exported addresses`)
 	exportCmd.Flags().StringSliceVarP(&exportPkg.GetOptions().Emitter, "emitter", "m", nil, `for the --logs and --approvals options only, filter logs to show only those logs emitted by the given address(es)`)
@@ -115,6 +116,7 @@ One of [ in | out | zero ]`)
 		_ = exportCmd.Flags().MarkHidden("max_traces")
 		_ = exportCmd.Flags().MarkHidden("accounting")
 	}
+	_ = exportCmd.Flags().MarkDeprecated("max_traces", "The --max_traces option has been deprecated.")
 	_ = exportCmd.Flags().MarkDeprecated("relevant", "The --relevant option has been deprecated.")
 	_ = exportCmd.Flags().MarkDeprecated("flow", "The --flow option has been deprecated.")
 	globals.InitGlobals("export", exportCmd, &exportPkg.GetOptions().Globals, capabilities)

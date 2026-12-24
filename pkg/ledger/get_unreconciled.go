@@ -15,11 +15,7 @@ func (r *Reconciler) getUnreconciledTransfers(trans *types.Transaction) ([]*type
 	if types.IsAssetOfInterest(base.FAKE_ETH_ADDRESS, r.Opts.AssetFilters) {
 		var xfr *types.Transfer
 		if r.Opts.UseTraces {
-			traceReq := rpc.TraceRequest{
-				Scope: rpc.PerTx,
-				Mode:  rpc.AllTraces,
-				Tx:    trans,
-			}
+			traceReq := rpc.TxTracesOf(trans, rpc.HideAttack)
 			if traces, _, err := r.Connection.GetTraces(traceReq); err != nil {
 				return nil, nil, err
 			} else {
