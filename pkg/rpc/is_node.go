@@ -52,6 +52,11 @@ func (conn *Connection) IsNodeTracing() (error, bool) {
 	if len(os.Getenv(varName)) > 0 {
 		firstTrace = max(firstTrace, base.MustParseValue(os.Getenv(varName)))
 	}
-	_, err := conn.GetTracesByBlockNumber(firstTrace)
+	traceReq := TraceRequest{
+		Scope:       PerBlock,
+		Mode:        AllTraces,
+		BlockNumber: firstTrace,
+	}
+	_, _, err := conn.GetTraces(traceReq)
 	return err, err == nil
 }

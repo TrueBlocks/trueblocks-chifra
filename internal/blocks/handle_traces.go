@@ -14,6 +14,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/identifiers"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
 )
@@ -59,7 +60,13 @@ func (opts *BlocksOptions) HandleTraces(rCtx *output.RenderCtx) error {
 
 				iterFunc := func(app types.Appearance, value *types.Transaction) error {
 					bn := base.Blknum(app.BlockNumber)
-					if traces, err := opts.Conn.GetTracesByBlockNumber(bn); err != nil {
+					traceReq := rpc.TraceRequest{
+						Scope:       rpc.PerBlock,
+						Mode:        rpc.HideAttack,
+						BlockNumber: bn,
+						MaxTraces:   opts.MaxTraces,
+					}
+					if traces, _, err := opts.Conn.GetTraces(traceReq); err != nil {
 						errMutex.Lock()
 						defer errMutex.Unlock()
 						delete(thisMap, app)
@@ -72,7 +79,6 @@ func (opts *BlocksOptions) HandleTraces(rCtx *output.RenderCtx) error {
 						return fmt.Errorf("block at %d has no traces", bn)
 
 					} else {
-						traces = types.ReplaceDdosTraces(chain, traces, opts.MaxTraces)
 						l := make([]types.Trace, 0, len(traces))
 						for index := range traces {
 							if opts.Articulate {

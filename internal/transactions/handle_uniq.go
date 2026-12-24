@@ -6,6 +6,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/uniq"
 	"github.com/ethereum/go-ethereum"
@@ -42,7 +43,12 @@ func (opts *TransactionsOptions) HandleUniq(rCtx *output.RenderCtx) (err error) 
 				bn := base.Blknum(app.BlockNumber)
 				ts := opts.Conn.GetBlockTimestamp(bn)
 				addrMap := make(uniq.AddressBooleanMap)
-				if trans, err := opts.Conn.GetTransactionByAppearance(&app, true); err != nil {
+				traceReq := rpc.TraceRequest{
+					Scope: rpc.PerTx,
+					Mode:  rpc.AllTraces,
+					App:   &app,
+				}
+				if _, trans, err := opts.Conn.GetTraces(traceReq); err != nil {
 					errorChan <- err
 				} else {
 					if err = uniq.GetUniqAddressesInTransaction(chain, procFunc, opts.Flow, trans, ts, addrMap, opts.Conn); err != nil {

@@ -69,6 +69,11 @@ func ReplaceDdosTraces(chain string, traces []Trace, maxTraces uint64) []Trace {
 	return ret
 }
 
+// IsDdosTrace returns true if the trace is the placeholder made by NewDdosTrace
+func IsDdosTrace(trace *Trace) bool {
+	return trace.Action != nil && trace.Action.CallType == "ddos"
+}
+
 // NewDdosTrace returns the placeholder trace that stands in for all of a DDoS transaction's
 // traces. Its block and transaction fields are real; its action is marked as fake.
 func NewDdosTrace(tx *Transaction) Trace {

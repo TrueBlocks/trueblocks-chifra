@@ -14,6 +14,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/identifiers"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/validate"
@@ -73,7 +74,12 @@ func (opts *TracesOptions) HandleFilter(rCtx *output.RenderCtx) error {
 
 					} else {
 						for _, tx := range block.Transactions {
-							if traces, err := opts.Conn.GetTracesByTransactionHash(tx.Hash.Hex(), &tx); err != nil {
+							traceReq := rpc.TraceRequest{
+								Scope: rpc.PerTx,
+								Mode:  rpc.AllTraces,
+								Tx:    &tx,
+							}
+							if traces, _, err := opts.Conn.GetTraces(traceReq); err != nil {
 								delete(thisMap, app)
 								return fmt.Errorf("block at %s returned an error: %w", app.Orig(), err)
 

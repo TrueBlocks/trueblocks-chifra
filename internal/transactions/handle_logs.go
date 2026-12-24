@@ -59,7 +59,19 @@ func (opts *TransactionsOptions) HandleLogs(rCtx *output.RenderCtx) error {
 				}
 
 				iterFunc := func(app types.Appearance, value *types.Transaction) error {
-					if tx, err := opts.Conn.GetTransactionByAppearance(&app, opts.Traces /* needsTraces */); err != nil {
+					var tx *types.Transaction
+					var err error
+					if opts.Traces {
+						traceReq := rpc.TraceRequest{
+							Scope: rpc.PerTx,
+							Mode:  rpc.AllTraces,
+							App:   &app,
+						}
+						_, tx, err = opts.Conn.GetTraces(traceReq)
+					} else {
+						tx, err = opts.Conn.GetTransactionByAppearance(&app)
+					}
+					if err != nil {
 						delete(thisMap, app)
 						return fmt.Errorf("transaction at %s returned an error: %w", app.Orig(), err)
 

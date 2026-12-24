@@ -76,7 +76,7 @@ func (opts *ExportOptions) HandleLogs(rCtx *output.RenderCtx, monitorArray []mon
 					}
 
 					iterFunc := func(app types.Appearance, value *[]*types.Log) error {
-						if tx, err := opts.Conn.GetTransactionByAppearance(&app, false); err != nil {
+						if tx, err := opts.Conn.GetTransactionByAppearance(&app); err != nil {
 							return err
 						} else {
 							passes := filter.PassesTxFilter(tx)

@@ -13,8 +13,8 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
-// GetTracesByBlockNumber returns a slice of traces in the given block
-func (conn *Connection) GetTracesByBlockNumber(bn base.Blknum) ([]types.Trace, error) {
+// getTracesByBlockNumber returns a slice of traces in the given block
+func (conn *Connection) getTracesByBlockNumber(bn base.Blknum) ([]types.Trace, error) {
 	traceGroup := &types.TraceGroup{
 		BlockNumber:      bn,
 		TransactionIndex: base.NOPOSN, // no tx id means we're storing the whole block
@@ -69,8 +69,8 @@ func (conn *Connection) GetTracesByBlockNumber(bn base.Blknum) ([]types.Trace, e
 	}
 }
 
-// GetTracesByTransactionHash returns a slice of traces in a given transaction's hash
-func (conn *Connection) GetTracesByTransactionHash(txHash string, transaction *types.Transaction) ([]types.Trace, error) {
+// getTracesByTransactionHash returns a slice of traces in a given transaction's hash
+func (conn *Connection) getTracesByTransactionHash(txHash string, transaction *types.Transaction) ([]types.Trace, error) {
 	if transaction != nil {
 		traceGroup := &types.TraceGroup{
 			BlockNumber:      transaction.BlockNumber,

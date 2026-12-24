@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
@@ -14,7 +15,12 @@ func (r *Reconciler) getUnreconciledTransfers(trans *types.Transaction) ([]*type
 	if types.IsAssetOfInterest(base.FAKE_ETH_ADDRESS, r.Opts.AssetFilters) {
 		var xfr *types.Transfer
 		if r.Opts.UseTraces {
-			if traces, err := r.Connection.GetTracesByTransactionHash(trans.Hash.Hex(), trans); err != nil {
+			traceReq := rpc.TraceRequest{
+				Scope: rpc.PerTx,
+				Mode:  rpc.AllTraces,
+				Tx:    trans,
+			}
+			if traces, _, err := r.Connection.GetTraces(traceReq); err != nil {
 				return nil, nil, err
 			} else {
 				var err error

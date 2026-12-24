@@ -314,7 +314,7 @@ func labelNeighbors(conn *rpc.Connection, app *types.Appearance, neighbors []*ty
 	tx, err := conn.GetTransactionByAppearance(&types.Appearance{
 		BlockNumber:      app.BlockNumber,
 		TransactionIndex: app.TransactionIndex,
-	}, false /* fetchTraces */)
+	})
 	if err != nil {
 		return fmt.Errorf("labelling the neighbors of %d.%d: %w", app.BlockNumber, app.TransactionIndex, err)
 	}

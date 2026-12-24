@@ -15,6 +15,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/notify"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tslib"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/uniq"
@@ -97,7 +98,12 @@ func (bm *BlazeManager) ProcessBlocks(blockChannel chan base.Blknum, blockWg *sy
 
 		// TODO: BOGUS - we should send in an errorChannel and send the error down that channel and continue here
 		var err error
-		if sd.traces, err = bm.opts.Conn.GetTracesByBlockNumber(bn); err != nil {
+		traceReq := rpc.TraceRequest{
+			Scope:       rpc.PerBlock,
+			Mode:        rpc.AllTraces,
+			BlockNumber: bn,
+		}
+		if sd.traces, _, err = bm.opts.Conn.GetTraces(traceReq); err != nil {
 			bm.errors = append(bm.errors, scrapeError{block: bn, err: err})
 		} else if sd.receipts, _, err = bm.opts.Conn.GetReceiptsByNumber(bn, base.Timestamp(sd.ts.Ts)); err != nil {
 			bm.errors = append(bm.errors, scrapeError{block: bn, err: err})

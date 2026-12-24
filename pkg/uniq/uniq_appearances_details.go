@@ -79,7 +79,12 @@ func GetUniqAddressesInBlock(chain, flow string, conn *rpc.Connection, procFunc 
 			}
 
 			for _, trans := range block.Transactions {
-				if trans.Traces, err = conn.GetTracesByTransactionId(trans.BlockNumber, trans.TransactionIndex); err != nil {
+				traceReq := rpc.TraceRequest{
+					Scope: rpc.PerTx,
+					Mode:  rpc.AllTraces,
+					Tx:    &trans,
+				}
+				if trans.Traces, _, err = conn.GetTraces(traceReq); err != nil {
 					return err
 				}
 				if err = GetUniqAddressesInTransaction(chain, procFunc, flow, &trans, ts, addrMap, conn); err != nil {

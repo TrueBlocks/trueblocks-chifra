@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/uniq"
 	"github.com/ethereum/go-ethereum"
@@ -58,7 +59,14 @@ func (opts *BlocksOptions) HandleCount(rCtx *output.RenderCtx) error {
 				}
 
 				if opts.Traces {
-					if blockCount.TracesCnt, err = opts.Conn.GetTracesCountInBlock(bn); err != nil {
+					traceReq := rpc.TraceRequest{
+						Scope:       rpc.PerBlock,
+						Mode:        rpc.AllTraces,
+						BlockNumber: bn,
+					}
+					traces, _, err := opts.Conn.GetTraces(traceReq)
+					blockCount.TracesCnt = uint64(len(traces))
+					if err != nil {
 						errorChan <- err
 						if errors.Is(err, ethereum.NotFound) {
 							continue

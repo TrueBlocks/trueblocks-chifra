@@ -13,6 +13,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/identifiers"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
 )
@@ -56,7 +57,13 @@ func (opts *TracesOptions) HandleShow(rCtx *output.RenderCtx) error {
 				}
 
 				iterFunc := func(app types.Appearance, value *types.Transaction) error {
-					if tx, err := opts.Conn.GetTransactionByAppearance(&app, true); err != nil {
+					traceReq := rpc.TraceRequest{
+						Scope:     rpc.PerTx,
+						Mode:      rpc.HideAttack,
+						App:       &app,
+						MaxTraces: opts.MaxTraces,
+					}
+					if _, tx, err := opts.Conn.GetTraces(traceReq); err != nil {
 						delete(thisMap, app)
 						return fmt.Errorf("transaction at %s returned an error: %w", app.Orig(), err)
 
@@ -64,8 +71,7 @@ func (opts *TracesOptions) HandleShow(rCtx *output.RenderCtx) error {
 						delete(thisMap, app)
 						return fmt.Errorf("transaction at %s has no traces", app.Orig())
 
-					} else if types.IsDdosTransaction(chain, tx, opts.MaxTraces) {
-						tx.Traces = []types.Trace{types.NewDdosTrace(tx)}
+					} else if types.IsDdosTrace(&tx.Traces[0]) {
 						*value = *tx
 						bar.Tick()
 						return nil

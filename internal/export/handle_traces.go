@@ -15,6 +15,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/monitor"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/ranges"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
 )
@@ -63,13 +64,19 @@ func (opts *ExportOptions) HandleTraces(rCtx *output.RenderCtx, monitorArray []m
 					}
 
 					iterFunc := func(app types.Appearance, value *[]*types.Trace) error {
-						if tx, err := opts.Conn.GetTransactionByAppearance(&app, true); err != nil {
+						traceReq := rpc.TraceRequest{
+							Scope:     rpc.PerTx,
+							Mode:      rpc.HideAttack,
+							App:       &app,
+							MaxTraces: opts.MaxTraces,
+						}
+						if _, tx, err := opts.Conn.GetTraces(traceReq); err != nil {
 							return err
 						} else {
 							passes := filter.PassesTxFilter(tx)
-							if passes && types.IsDdosTransaction(opts.Globals.Chain, tx, opts.MaxTraces) {
+							if passes && len(tx.Traces) > 0 && types.IsDdosTrace(&tx.Traces[0]) {
 								if !opts.Factory {
-									trace := types.NewDdosTrace(tx)
+									trace := tx.Traces[0]
 									*value = append(*value, &trace)
 								}
 							} else if passes {

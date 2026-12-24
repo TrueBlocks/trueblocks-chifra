@@ -56,7 +56,7 @@ func (opts *ReceiptsOptions) HandleShow(rCtx *output.RenderCtx) error {
 				}
 
 				iterFunc := func(app types.Appearance, value *types.Transaction) error {
-					if tx, err := opts.Conn.GetTransactionByAppearance(&app, false /* needsTraces */); err != nil {
+					if tx, err := opts.Conn.GetTransactionByAppearance(&app); err != nil {
 						delete(thisMap, app)
 						return fmt.Errorf("transaction at %s returned an error: %w", app.Orig(), err)
 

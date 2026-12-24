@@ -86,7 +86,7 @@ func (opts *ExportOptions) handleShowCore(rCtx *output.RenderCtx, monitorArray [
 					}
 
 					iterFunc := func(app types.Appearance, value *types.Transaction) error {
-						if tx, err := opts.Conn.GetTransactionByAppearance(&app, false); err != nil {
+						if tx, err := opts.Conn.GetTransactionByAppearance(&app); err != nil {
 							return err
 						} else {
 							if opts.Approvals {

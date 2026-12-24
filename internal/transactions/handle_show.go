@@ -13,6 +13,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/identifiers"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
 )
@@ -56,7 +57,20 @@ func (opts *TransactionsOptions) HandleShow(rCtx *output.RenderCtx) (err error) 
 				}
 
 				iterFunc := func(app types.Appearance, value *types.Transaction) error {
-					if tx, err := opts.Conn.GetTransactionByAppearance(&app, opts.Traces /* needsTraces */); err != nil {
+					var tx *types.Transaction
+					var err error
+					if opts.Traces {
+						traceReq := rpc.TraceRequest{
+							Scope:     rpc.PerTx,
+							Mode:      rpc.HideAttack,
+							App:       &app,
+							MaxTraces: opts.MaxTraces,
+						}
+						_, tx, err = opts.Conn.GetTraces(traceReq)
+					} else {
+						tx, err = opts.Conn.GetTransactionByAppearance(&app)
+					}
+					if err != nil {
 						delete(thisMap, app)
 						return fmt.Errorf("transaction at %s returned an error: %w", app.Orig(), err)
 
@@ -65,9 +79,6 @@ func (opts *TransactionsOptions) HandleShow(rCtx *output.RenderCtx) (err error) 
 						return fmt.Errorf("transaction at %s has no logs", app.Orig())
 
 					} else {
-						if opts.Traces && types.IsDdosTransaction(chain, tx, opts.MaxTraces) {
-							tx.Traces = []types.Trace{types.NewDdosTrace(tx)}
-						}
 						if opts.Articulate && tx.ArticulatedTx == nil {
 							if err = abiCache.ArticulateTransaction(tx); err != nil {
 								errorChan <- err // continue even with an error

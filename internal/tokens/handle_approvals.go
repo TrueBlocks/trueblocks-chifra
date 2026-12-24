@@ -131,7 +131,7 @@ func (opts *TokensOptions) HandleApprovals(rCtx *output.RenderCtx) error {
 					}
 
 					iterFunc := func(app types.Appearance, value *[]*types.Log) error {
-						if tx, err := opts.Conn.GetTransactionByAppearance(&app, false); err != nil {
+						if tx, err := opts.Conn.GetTransactionByAppearance(&app); err != nil {
 							return err
 						} else {
 							passes := filter.PassesTxFilter(tx)

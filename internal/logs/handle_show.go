@@ -62,7 +62,7 @@ func (opts *LogsOptions) HandleShow(rCtx *output.RenderCtx) error {
 				}
 
 				iterFunc := func(app types.Appearance, value *types.Transaction) error {
-					if tx, err := opts.Conn.GetTransactionByAppearance(&app, false /* needsTraces */); err != nil {
+					if tx, err := opts.Conn.GetTransactionByAppearance(&app); err != nil {
 						mMutex.Lock()
 						defer mMutex.Unlock()
 						delete(thisMap, app)

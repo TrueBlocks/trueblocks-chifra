@@ -6,6 +6,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
@@ -78,7 +79,12 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 					}
 				} else {
 					logger.TestLog(true, "Top-level ETH transfer debugFailed to reconcile, falling back to traces")
-					if traces, err := r.Connection.GetTracesByTransactionHash(trans.Hash.Hex(), trans); err != nil {
+					traceReq := rpc.TraceRequest{
+						Scope: rpc.PerTx,
+						Mode:  rpc.AllTraces,
+						Tx:    trans,
+					}
+					if traces, _, err := r.Connection.GetTraces(traceReq); err != nil {
 						debugFail(4)
 						logger.TestLog(true, "Error getting traces:", err)
 						return nil, err

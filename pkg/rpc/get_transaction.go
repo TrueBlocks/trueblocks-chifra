@@ -43,7 +43,15 @@ func (conn *Connection) GetTransactionByNumberAndId(bn base.Blknum, txid base.Tx
 	return trans, err
 }
 
-func (conn *Connection) GetTransactionByAppearance(app *types.Appearance, fetchTraces bool) (*types.Transaction, error) {
+// GetTransactionByAppearance returns the transaction at the appearance, without its traces.
+// To get a transaction with its traces, ask GetTraces with a PerTx request naming the appearance.
+func (conn *Connection) GetTransactionByAppearance(app *types.Appearance) (*types.Transaction, error) {
+	return conn.getTransactionByAppearance(app, nil)
+}
+
+// getTransactionByAppearance reads the transaction at the appearance. If traceReq is not nil it
+// also fetches the transaction's traces with that request (prefunds and rewards have none).
+func (conn *Connection) getTransactionByAppearance(app *types.Appearance, traceReq *TraceRequest) (*types.Transaction, error) {
 	theApp := types.Appearance{
 		BlockNumber:      app.BlockNumber,
 		TransactionIndex: app.TransactionIndex,
@@ -60,8 +68,9 @@ func (conn *Connection) GetTransactionByAppearance(app *types.Appearance, fetchT
 		TransactionIndex: txid,
 	}
 	if err := conn.ReadFromCache(tx); err == nil {
-		if fetchTraces {
-			traces, err := conn.GetTracesByTransactionHash(tx.Hash.Hex(), tx)
+		if traceReq != nil {
+			traceReq.Tx = tx
+			traces, err := conn.getTxTraces(*traceReq)
 			if err != nil {
 				return nil, err
 			}
@@ -122,8 +131,9 @@ func (conn *Connection) GetTransactionByAppearance(app *types.Appearance, fetchT
 	trans.Receipt = &receipt
 
 	err = conn.WriteToCache(trans, walk.Cache_Transactions, blockTs)
-	if err == nil && fetchTraces {
-		if traces, err := conn.GetTracesByTransactionHash(trans.Hash.Hex(), trans); err != nil {
+	if err == nil && traceReq != nil {
+		traceReq.Tx = trans
+		if traces, err := conn.getTxTraces(*traceReq); err != nil {
 			return nil, err
 		} else {
 			trans.Traces = traces

@@ -88,7 +88,7 @@ func (p *KeyProvider) TransactionsByAddress(ctx context.Context, query *Query, e
 				if !ok {
 					return
 				}
-				tx, err := p.conn.GetTransactionByAppearance(item.Appearance, false)
+				tx, err := p.conn.GetTransactionByAppearance(item.Appearance)
 				if err != nil {
 					errorChan <- err
 					continue
