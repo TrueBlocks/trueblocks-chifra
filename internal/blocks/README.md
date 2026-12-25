@@ -54,6 +54,7 @@ Notes:
   - The --decache option removes the block(s), all transactions in those block(s), and all traces in those transactions from the cache.
   - The --withdrawals option is only available on certain chains. It is ignored otherwise.
   - The --traces option requires your RPC to provide trace data. See the README for more information.
+  - The --max_traces option is deprecated, there is no replacement.
 ```
 
 Data models produced by this tool:

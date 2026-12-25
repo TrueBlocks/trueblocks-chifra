@@ -68,24 +68,51 @@ func MaxTestingBlock() base.Blknum {
 var mutexesPerAddress = make(map[string]*sync.Mutex)
 var mutexesPerAddressMutex sync.Mutex
 
-// lockForAddress locks the mutex for the given address
+// lockForAddress locks the mutex for the given address. The map is read and written only while
+// mutexesPerAddressMutex is held (#4175); the address's own mutex is locked after letting go of
+// it, so a task waiting on one address does not hold up the others.
 func lockForAddress(address string) {
-	mutex, ok := mutexesPerAddress[address]
-	if ok {
-		mutex.Lock()
-		return
-	}
-
 	mutexesPerAddressMutex.Lock()
-	defer mutexesPerAddressMutex.Unlock()
-	newMutex := &sync.Mutex{}
-	mutexesPerAddress[address] = newMutex
-	newMutex.Lock()
+	mutex, ok := mutexesPerAddress[address]
+	if !ok {
+		mutex = &sync.Mutex{}
+		mutexesPerAddress[address] = mutex
+	}
+	mutexesPerAddressMutex.Unlock()
+	mutex.Lock()
+}
+
+// lockAddresses locks each address once, in sorted order, and returns the function that unlocks
+// them (#4175). A repeated address would wait on itself forever, and two tasks locking
+// overlapping lists in different orders could each wait on the other. Nothing upstream removes
+// repeats (command line, API or SDK), and case is normalized here as well.
+func lockAddresses(addrs []string) func() {
+	toLock := make([]string, 0, len(addrs))
+	seen := make(map[string]bool, len(addrs))
+	for _, addr := range addrs {
+		addrObj := base.HexToAddress(addr)
+		a := addrObj.Hex()
+		if !seen[a] {
+			seen[a] = true
+			toLock = append(toLock, a)
+		}
+	}
+	sort.Strings(toLock)
+	for _, address := range toLock {
+		lockForAddress(address)
+	}
+	return func() {
+		for i := len(toLock) - 1; i >= 0; i-- {
+			unlockForAddress(toLock[i])
+		}
+	}
 }
 
 // unlockForAddress removes mutex lock for the given address
 func unlockForAddress(address string) {
+	mutexesPerAddressMutex.Lock()
 	mutex, ok := mutexesPerAddress[address]
+	mutexesPerAddressMutex.Unlock()
 	if !ok {
 		logger.Panic("unlockForAddress called for address that has never been locked: " + address)
 	}
@@ -99,10 +126,8 @@ func (updater *MonitorUpdate) FreshenMonitors(monitorArray *[]Monitor) (bool, er
 	// TODO: We could, if we wished, create special cases here to (for example) report
 	// TODO: the balance sheet for "Ethereum" as a whole. How much has been spent on mining?
 	// TODO: How much was the original allocation worth?
-	for _, address := range updater.Addrs {
-		lockForAddress(address)
-		defer unlockForAddress(address) // reminder: this defers until the function returns, not this loop
-	}
+	unlockAddresses := lockAddresses(updater.Addrs)
+	defer unlockAddresses()
 
 	unlockMonitors, err := LockMonitors(updater.Chain, updater.Addrs)
 	if err != nil {

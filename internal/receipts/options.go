@@ -99,19 +99,6 @@ func ReceiptsFinishParseInternal(w io.Writer, values url.Values) *ReceiptsOption
 
 // receiptsFinishParse finishes the parsing for command line invocations. Returns a new ReceiptsOptions.
 func receiptsFinishParse(args []string) *ReceiptsOptions {
-	// remove duplicates from args if any (not needed in api mode because the server does it).
-	dedup := map[string]int{}
-	if len(args) > 0 {
-		tmp := []string{}
-		for _, arg := range args {
-			if cnt := dedup[arg]; cnt == 0 {
-				tmp = append(tmp, arg)
-			}
-			dedup[arg]++
-		}
-		args = tmp
-	}
-
 	defFmt := "txt"
 	opts := GetOptions()
 	opts.Conn = opts.Globals.FinishParse(args, opts.getCaches())

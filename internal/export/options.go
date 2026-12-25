@@ -282,19 +282,6 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 
 // exportFinishParse finishes the parsing for command line invocations. Returns a new ExportOptions.
 func exportFinishParse(args []string) *ExportOptions {
-	// remove duplicates from args if any (not needed in api mode because the server does it).
-	dedup := map[string]int{}
-	if len(args) > 0 {
-		tmp := []string{}
-		for _, arg := range args {
-			if cnt := dedup[arg]; cnt == 0 {
-				tmp = append(tmp, arg)
-			}
-			dedup[arg]++
-		}
-		args = tmp
-	}
-
 	defFmt := "txt"
 	opts := GetOptions()
 	opts.Conn = opts.Globals.FinishParse(args, opts.getCaches())

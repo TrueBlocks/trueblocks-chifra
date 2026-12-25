@@ -14,7 +14,7 @@ import (
 func (opts *TokensOptions) HandleParts(rCtx *output.RenderCtx) error {
 	chain := opts.Globals.Chain
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
-		for _, address := range opts.Addrs {
+		for _, address := range uniqueAddrs(opts.Addrs) {
 			addr := base.HexToAddress(address)
 			currentBn := base.Blknum(0)
 			currentTs := base.Timestamp(0)

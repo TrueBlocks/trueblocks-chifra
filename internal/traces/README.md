@@ -37,6 +37,7 @@ Notes:
   - If the queried node does not store historical state, the results for most older transactions are undefined.
   - A bang separated filter has the following fields (at least one of which is required) and is separated with a bang (!): fromBlk, toBlk, fromAddr, toAddr, after, count.
   - This command requires your RPC to provide trace data. See the README for more information.
+  - The --max_traces option is deprecated, there is no replacement.
 ```
 
 Data models produced by this tool:

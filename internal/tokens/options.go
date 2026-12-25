@@ -133,33 +133,12 @@ func TokensFinishParseInternal(w io.Writer, values url.Values) *TokensOptions {
 
 // tokensFinishParse finishes the parsing for command line invocations. Returns a new TokensOptions.
 func tokensFinishParse(args []string) *TokensOptions {
-	// remove duplicates from args if any (not needed in api mode because the server does it).
-	dedup := map[string]int{}
-	if len(args) > 0 {
-		tmp := []string{}
-		for _, arg := range args {
-			if cnt := dedup[arg]; cnt == 0 {
-				tmp = append(tmp, arg)
-			}
-			dedup[arg]++
-		}
-		args = tmp
-	}
-
 	defFmt := "txt"
 	opts := GetOptions()
 	opts.Conn = opts.Globals.FinishParse(args, opts.getCaches())
 
 	// EXISTING_CODE
 	if len(args) > 0 {
-		// The first argument in the list is the token, so not a dup...
-		cnt := dedup[args[0]]
-		if cnt > 1 {
-			// The first token was present more than once, which is okay for
-			// tokens who happen to own themselves, so add it back in.
-			args = append(args, args[0])
-		}
-
 		// we need to separate blocks from addresses
 		for _, arg := range args {
 			if base.IsValidAddress(arg) {
