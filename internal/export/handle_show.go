@@ -16,7 +16,6 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/ranges"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc/query"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/topics"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
@@ -88,15 +87,6 @@ func (opts *ExportOptions) handleShowCore(rCtx *output.RenderCtx, monitorArray [
 
 					iterFunc := func(app types.Appearance, value *types.Transaction) error {
 						if tx, err := opts.Conn.GetTransactionByAppearance(&app); err != nil {
-							if query.IsTimeout(err) {
-								// the node took too long: say so now (errors sent on errorChan print only at
-								// the end) and go on without this one (#4153)
-								logger.Warn(fmt.Sprintf("skipped %d.%d, the node took too long: %v", app.BlockNumber, app.TransactionIndex, err))
-								if bar != nil {
-									bar.Tick()
-								}
-								return nil
-							}
 							return err
 						} else {
 							if opts.Approvals {
