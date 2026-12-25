@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"sort"
@@ -47,14 +48,23 @@ func (conn *Connection) GetContractCodeAt(addr base.Address, bn base.Blknum) ([]
 	}
 }
 
-// We check a bunch of different locations for the proxy
-var locations = []string{
+// standardSlots are the storage slots where standard proxies keep their implementation's address.
+// Reading them runs no code, so they are checked first.
+var standardSlots = []string{
 	"0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc", // EIP1967
 	"0x7050c9e0f4ca769c69bd3a8ef740bc37934f8e2c036e5a723fd8ee048ed3f8c3", // EIP1967ZOS
 	"0xc5f16f0fcc639fa48a6947836d9850f504798523bf8c9a3a87d5876cf622bcf7", // EIP1822
-	"0x5f3b5dfeb7b28cdbd7faba78963ee202a494e2a2cc8c9978d5e30d2aebb8c197", // EIP1822ZOS};
-	"0x",
+	"0x5f3b5dfeb7b28cdbd7faba78963ee202a494e2a2cc8c9978d5e30d2aebb8c197", // EIP1822ZOS
 }
+
+// slotZero holds the implementation of Gnosis Safe style proxies, but many ordinary contracts keep
+// other addresses there (an owner, say), so it is checked last.
+const slotZero = "0x"
+
+// cloneHead and cloneTail surround the implementation's address in the code of an EIP-1167
+// minimal proxy (a clone), which is always this 45-byte pattern.
+var cloneHead = common.FromHex("0x363d3d373d3d3d363d73")
+var cloneTail = common.FromHex("0x5af43d82803e903d91602b57fd5bf3")
 
 // implementationSelectors are the functions a proxy may answer with its implementation's address
 var implementationSelectors = []string{
@@ -62,58 +72,70 @@ var implementationSelectors = []string{
 	"0x59679b0f", // _implementation()
 }
 
-// GetContractProxyAt returns the proxy address for a contract if any
+// proxyCheckGas limits the work each proxy-check call may do. With no limit the node allows its
+// own maximum (50 million gas on Erigon), and some fall 2016 attack contracts, which loop until
+// their gas runs out, then run for the node's full time limit (5 minutes) on every call. A real
+// implementation() answers with a small fraction of this.
+const proxyCheckGas = "0x186a0" // 100,000
+
+// GetContractProxyAt returns the proxy address for a contract if any. It looks where reading runs no
+// code first (the standard storage slots, then the clone pattern), then asks the contract
+// (implementation() and _implementation(), with a gas limit), then reads slot 0.
 func (conn *Connection) GetContractProxyAt(address base.Address, blockNumber base.Blknum) (base.Address, error) {
 	if ec, err := conn.getClient(); err != nil {
 		return base.Address{}, err
 	} else {
 		defer ec.Close()
 
-		var proxy base.Address
-		var err error
+		// fromSlot returns the contract named in a storage slot, or zero
+		fromSlot := func(location string) (base.Address, error) {
+			value, err := ec.StorageAt(context.Background(), address.Address, common.HexToHash(location), base.BiFromBn(blockNumber))
+			if err != nil {
+				return base.Address{}, err
+			}
+			proxy := base.BytesToAddress(value)
+			if proxy.IsZero() || proxy.Hex() == address.Hex() {
+				return base.Address{}, nil
+			}
+			if err := conn.IsContractAt(proxy, blockNumber); errors.Is(err, ErrNotAContract) {
+				return base.Address{}, nil
+			} else if err != nil {
+				return base.Address{}, err
+			}
+			return proxy, nil
+		}
+
+		for _, location := range standardSlots {
+			if proxy, err := fromSlot(location); err != nil || !proxy.IsZero() {
+				return proxy, err
+			}
+		}
+
+		if code, err := ec.CodeAt(context.Background(), address.Common(), base.BiFromBn(blockNumber)); err != nil {
+			return base.Address{}, err
+		} else if len(code) == len(cloneHead)+20+len(cloneTail) &&
+			bytes.HasPrefix(code, cloneHead) && bytes.HasSuffix(code, cloneTail) {
+			return base.BytesToAddress(code[len(cloneHead) : len(cloneHead)+20]), nil
+		}
+
 		for _, selector := range implementationSelectors {
 			params := query.Params{
 				map[string]any{
 					"to":   address,
 					"data": selector,
+					"gas":  proxyCheckGas,
 				},
 				blockNumber,
 			}
-			var proxyAddr *string
-			proxyAddr, err = query.Query[string](conn.Chain, "eth_call", params)
-			proxy = base.Address{}
-			if proxyAddr != nil {
-				proxy = base.HexToAddress(*proxyAddr)
-			}
-			if err == nil && !proxy.IsZero() && proxy.Hex() != address.Hex() {
-				return proxy, err
-			}
-		}
-
-		for _, location := range locations {
-			var value []byte
-			value, err = ec.StorageAt(
-				context.Background(),
-				address.Address,
-				common.HexToHash(location),
-				base.BiFromBn(blockNumber),
-			)
-			if err != nil {
-				return proxy, err
-			}
-			proxy = base.BytesToAddress(value)
-			if !proxy.IsZero() && proxy.Hex() != address.Hex() {
-				err = conn.IsContractAt(proxy, blockNumber)
-				if errors.Is(err, ErrNotAContract) {
-					// Not a proxy
-					return base.Address{}, nil
+			if proxyAddr, err := query.Query[string](conn.Chain, "eth_call", params); err == nil && proxyAddr != nil {
+				proxy := base.HexToAddress(*proxyAddr)
+				if !proxy.IsZero() && proxy.Hex() != address.Hex() {
+					return proxy, nil
 				}
-				return proxy, err
 			}
-			proxy = base.Address{}
 		}
 
-		return proxy, err
+		return fromSlot(slotZero)
 	}
 }
 

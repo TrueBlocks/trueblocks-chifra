@@ -3,12 +3,17 @@ package query
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/debug"
@@ -61,6 +66,27 @@ func QueryUrl[T any](url string, method string, params Params) (*T, error) {
 	return QueryWithHeaders[T](url, map[string]string{}, method, params)
 }
 
+// nodeTimeout is TEMPORARY (#4153): with TB_NODE_TIMEOUT=<seconds> (decimals allowed) every
+// request to the node gives up after that long instead of waiting for the node, which takes 5
+// minutes on some eth_calls in the fall 2016 attack blocks. Unset, there is no limit, as before.
+func nodeTimeout() time.Duration {
+	secs, err := strconv.ParseFloat(os.Getenv("TB_NODE_TIMEOUT"), 64)
+	if err != nil || secs <= 0 {
+		return 0
+	}
+	return time.Duration(secs * float64(time.Second))
+}
+
+// IsTimeout reports whether err is a request to the node that gave up because it took longer
+// than TB_NODE_TIMEOUT allows.
+func IsTimeout(err error) bool {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+	return err != nil && strings.Contains(err.Error(), "Client.Timeout exceeded")
+}
+
 // QueryWithHeaders returns a single result for a given method and params.
 func QueryWithHeaders[T any](url string, headers map[string]string, method string, params Params) (*T, error) {
 	payloadToSend := rpcPayload{
@@ -84,7 +110,7 @@ func QueryWithHeaders[T any](url string, headers map[string]string, method strin
 				request.Header.Set(key, value)
 			}
 
-			client := &http.Client{}
+			client := &http.Client{Timeout: nodeTimeout()}
 			if response, err := client.Do(request); err != nil {
 				return nil, err
 			} else if response.StatusCode != 200 {
