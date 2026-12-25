@@ -66,7 +66,7 @@ func (opts *BlocksOptions) HandleLogs(rCtx *output.RenderCtx) error {
 
 					bn := base.Blknum(app.BlockNumber)
 					ts := opts.Conn.GetBlockTimestamp(bn)
-					if logs, err := opts.Conn.GetLogsByNumber(bn, ts); err != nil {
+					if logs, err := opts.Conn.GetLogsByNumber(bn, ts, rpc.HideAttackReceipts); err != nil {
 						errMutex.Lock()
 						defer errMutex.Unlock()
 						delete(thisMap, app)

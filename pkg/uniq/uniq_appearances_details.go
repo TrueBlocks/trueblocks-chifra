@@ -285,8 +285,9 @@ func uniqFromTracesDetails(chain string, procFunc UniqProcFunc, flow string, tra
 			if trace.Action.To.IsZero() {
 				if trace.Result != nil && trace.Result.Address.IsZero() {
 					if trace.Error != "" {
-						if receipt, err := conn.GetReceiptNoTimestamp(bn, txid); err == nil {
-							streamAppearance(procFunc, flow, traceReason(traceid, &trace, "self-destruct"), receipt.ContractAddress, bn, txid, traceid, ts, addrMap)
+						receiptReq := rpc.TxReceipt(bn, txid, ts, rpc.HideAttackReceipts)
+						if receipts, err := conn.GetReceipts(receiptReq); err == nil {
+							streamAppearance(procFunc, flow, traceReason(traceid, &trace, "self-destruct"), receipts[0].ContractAddress, bn, txid, traceid, ts, addrMap)
 						}
 					}
 				}

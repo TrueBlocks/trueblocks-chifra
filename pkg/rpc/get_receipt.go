@@ -13,24 +13,10 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
-// GetReceipt retrieves a single receipt by block number and transaction id. If suggested is provided,
-// it will be used for the timestamp of the logs.
-func (conn *Connection) GetReceipt(bn base.Blknum, txid base.Txnum, suggested base.Timestamp) (receipt types.Receipt, err error) {
-	receipt, err = conn.GetReceiptNoTimestamp(bn, txid) // note that the logs do not yet have timestamp...
-
-	if suggested == 0 {
-		suggested = conn.GetBlockTimestamp(bn)
-	}
-	for index := 0; index < len(receipt.Logs); index++ {
-		receipt.Logs[index].Timestamp = suggested
-	}
-
-	return receipt, err
-}
-
-// GetReceiptNoTimestamp fetches receipt from the RPC. If txGasPrice is provided, it will be used for
-// receipts in blocks before London
-func (conn *Connection) GetReceiptNoTimestamp(bn base.Blknum, txid base.Txnum) (receipt types.Receipt, err error) {
+// getTxReceipt returns one transaction's receipt (without timestamps on its logs): from the
+// transaction cache, or else from the node. With HideAttackReceipts, a transaction listed in
+// shanghai.csv is not asked for: its receipt is left empty, no logs and no gas used.
+func (conn *Connection) getTxReceipt(bn base.Blknum, txid base.Txnum, mode ReceiptMode) (receipt types.Receipt, err error) {
 	tx := &types.Transaction{
 		BlockNumber:      bn,
 		TransactionIndex: txid,
@@ -42,7 +28,14 @@ func (conn *Connection) GetReceiptNoTimestamp(bn base.Blknum, txid base.Txnum) (
 		return *tx.Receipt, nil
 	}
 
-	// TODO: Bogus - weird code related to with or without timestamp. There's a better way
+	if mode == HideAttackReceipts {
+		if listed, err := types.IsListedAttack(conn.Chain, bn, txid); err != nil {
+			return receipt, err
+		} else if listed {
+			return types.Receipt{BlockNumber: bn, TransactionIndex: txid}, nil
+		}
+	}
+
 	return conn.getReceiptFromRpc(bn, txid)
 }
 
@@ -64,40 +57,36 @@ func (conn *Connection) getReceiptFromRpc(bn base.Blknum, txid base.Txnum) (rece
 	}
 }
 
-// GetReceiptsByNumber returns all receipts in a blocks along with their logs
-func (conn *Connection) GetReceiptsByNumber(bn base.Blknum, ts base.Timestamp) ([]types.Receipt, map[base.Txnum]*types.Receipt, error) {
+// cachedBlockReceipts returns a block's receipts if the whole block is in the cache
+func (conn *Connection) cachedBlockReceipts(bn base.Blknum) ([]types.Receipt, bool) {
 	receiptGroup := &types.ReceiptGroup{
 		BlockNumber:      bn,
 		TransactionIndex: base.NOPOSN,
 	}
-	if err := conn.ReadFromCache(receiptGroup); err == nil {
-		receiptMap := make(map[base.Txnum]*types.Receipt, len(receiptGroup.Receipts))
-		for index := 0; index < len(receiptGroup.Receipts); index++ {
-			pReceipt := &receiptGroup.Receipts[index]
-			receiptMap[pReceipt.TransactionIndex] = pReceipt
-		}
-		return receiptGroup.Receipts, receiptMap, nil
+	if err := conn.ReadFromCache(receiptGroup); err != nil {
+		return nil, false
+	}
+	return receiptGroup.Receipts, true
+}
+
+// getBlockReceipts returns all of a block's receipts: from the cache, or else from the node in one
+// request (and then cached)
+func (conn *Connection) getBlockReceipts(bn base.Blknum, ts base.Timestamp) ([]types.Receipt, error) {
+	if receipts, ok := conn.cachedBlockReceipts(bn); ok {
+		return receipts, nil
 	}
 
-	if receipts, err := conn.getBlockReceiptsFromRpc(bn); err != nil {
-		return receipts, nil, err
-	} else {
-		receiptGroup := &types.ReceiptGroup{
-			BlockNumber:      bn,
-			TransactionIndex: base.NOPOSN,
-			Receipts:         receipts,
-		}
-
-		receiptMap := make(map[base.Txnum]*types.Receipt, len(receipts))
-
-		// even if there's an error, this spin through won't matter
-		err = conn.WriteToCache(receiptGroup, walk.Cache_Receipts, ts)
-		for index := 0; index < len(receipts); index++ {
-			pReceipt := &receipts[index]
-			receiptMap[pReceipt.TransactionIndex] = pReceipt
-		}
-		return receipts, receiptMap, err
+	receipts, err := conn.getBlockReceiptsFromRpc(bn)
+	if err != nil {
+		return receipts, err
 	}
+	receiptGroup := &types.ReceiptGroup{
+		BlockNumber:      bn,
+		TransactionIndex: base.NOPOSN,
+		Receipts:         receipts,
+	}
+	err = conn.WriteToCache(receiptGroup, walk.Cache_Receipts, ts)
+	return receipts, err
 }
 
 // getBlockReceiptsFromRpc fetches receipts from the RPC using eth_getBlockReceipts. It returns

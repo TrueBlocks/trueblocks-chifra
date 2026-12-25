@@ -138,8 +138,9 @@ func UniqFromTraces(chain string, traces []types.Trace, addrMap AddressBooleanMa
 			if trace.Action.To.IsZero() {
 				if trace.Result != nil && trace.Result.Address.IsZero() {
 					if trace.Error != "" {
-						if receipt, err := conn.GetReceiptNoTimestamp(bn, txid); err == nil {
-							addAddressToMaps(receipt.ContractAddress, bn, txid, addrMap)
+						receiptReq := rpc.TxReceipt(bn, txid, 0, rpc.HideAttackReceipts)
+						if receipts, err := conn.GetReceipts(receiptReq); err == nil {
+							addAddressToMaps(receipts[0].ContractAddress, bn, txid, addrMap)
 						}
 					}
 				}

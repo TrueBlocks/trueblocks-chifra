@@ -65,15 +65,18 @@ func (conn *Connection) GetBlockBodyByNumber(bn base.Blknum) (types.Block, error
 		return types.Block{}, err
 	}
 
-	_, receiptMap, _ := conn.GetReceiptsByNumber(bn, block.Timestamp)
+	blockReq := BlockReceipts(bn, block.Timestamp, HideAttackReceipts)
+	blockReceipts, _ := conn.GetReceipts(blockReq)
+	receiptMap := receiptsByIndex(blockReceipts)
 	for i := 0; i < len(block.Transactions); i++ {
 		receipt := receiptMap[block.Transactions[i].TransactionIndex]
 		if receipt == nil {
-			rec, err := conn.GetReceipt(bn, block.Transactions[i].TransactionIndex, block.Timestamp)
+			txReq := TxReceipt(bn, block.Transactions[i].TransactionIndex, block.Timestamp, HideAttackReceipts)
+			receipts, err := conn.GetReceipts(txReq)
 			if err != nil {
 				return types.Block{}, err
 			}
-			receipt = &rec
+			receipt = &receipts[0]
 		}
 		block.Transactions[i].GasUsed = receipt.GasUsed
 		block.Transactions[i].IsError = receipt.IsError

@@ -99,9 +99,10 @@ func (bm *BlazeManager) ProcessBlocks(blockChannel chan base.Blknum, blockWg *sy
 		// TODO: BOGUS - we should send in an errorChannel and send the error down that channel and continue here
 		var err error
 		traceReq := rpc.BlockTraces(bn, rpc.AllTraces)
+		receiptReq := rpc.BlockReceipts(bn, base.Timestamp(sd.ts.Ts), rpc.AllReceipts)
 		if sd.traces, _, err = bm.opts.Conn.GetTraces(traceReq); err != nil {
 			bm.errors = append(bm.errors, scrapeError{block: bn, err: err})
-		} else if sd.receipts, _, err = bm.opts.Conn.GetReceiptsByNumber(bn, base.Timestamp(sd.ts.Ts)); err != nil {
+		} else if sd.receipts, err = bm.opts.Conn.GetReceipts(receiptReq); err != nil {
 			bm.errors = append(bm.errors, scrapeError{block: bn, err: err})
 		} else if sd.withdrawals, sd.miner, err = bm.opts.Conn.GetMinerAndWithdrawals(bn); err != nil {
 			bm.errors = append(bm.errors, scrapeError{block: bn, err: err})

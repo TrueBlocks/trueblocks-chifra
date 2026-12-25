@@ -28,10 +28,12 @@ func (conn *Connection) GetTransactionByNumberAndId(bn base.Blknum, txid base.Tx
 	}
 
 	blockTs := conn.GetBlockTimestamp(bn)
-	receipt, err := conn.GetReceipt(bn, txid, blockTs)
+	receiptReq := TxReceipt(bn, txid, blockTs, HideAttackReceipts)
+	receipts, err := conn.GetReceipts(receiptReq)
 	if err != nil {
 		return nil, err
 	}
+	receipt := receipts[0]
 
 	trans.Timestamp = blockTs
 	trans.HasToken = types.IsTokenFunction(trans.Input)
@@ -114,10 +116,12 @@ func (conn *Connection) getTransactionByAppearance(app *types.Appearance, traceR
 		}
 	}
 
-	receipt, err := conn.GetReceipt(bn, txid, blockTs)
+	receiptReq := TxReceipt(bn, txid, blockTs, HideAttackReceipts)
+	receipts, err := conn.GetReceipts(receiptReq)
 	if err != nil {
 		return nil, err
 	}
+	receipt := receipts[0]
 
 	trans, err := conn.getTransactionFromRpc(notAHash, notAHash, bn, txid)
 	if err != nil {

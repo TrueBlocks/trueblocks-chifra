@@ -56,7 +56,8 @@ func shanghaiKey(bn base.Blknum, txid base.Txnum) uint64 {
 	return uint64(bn)<<32 | uint64(txid)
 }
 
-// IsListedAttack returns true if the transaction is in shanghai.csv and so must not be traced.
+// IsListedAttack returns true if the transaction is in shanghai.csv and so must not be traced, nor
+// its receipt asked for.
 // Outside mainnet's attack window, or with TB_READ_DDOS set, it is always false and the list is
 // not read.
 func IsListedAttack(chain string, bn base.Blknum, txid base.Txnum) (bool, error) {

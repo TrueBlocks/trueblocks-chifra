@@ -29,19 +29,19 @@ var (
 	HideAttack = TraceMode{2}
 )
 
-// traceScope says whether a request is for one transaction's traces or a whole block's. It is
-// set by the constructor the caller picks.
-type traceScope uint8
+// requestScope says whether a request (traces or receipts) is for one transaction or a whole
+// block. It is set by the constructor the caller picks.
+type requestScope uint8
 
 const (
-	perTx    traceScope = iota // trace_transaction
-	perBlock                   // trace_block
+	perTx    requestScope = iota // trace_transaction
+	perBlock                     // trace_block
 )
 
 // TraceRequest describes one trace request. Its fields are private: build one with BlockTraces,
 // TxTraces or TxTracesOf.
 type TraceRequest struct {
-	scope       traceScope
+	scope       requestScope
 	mode        TraceMode
 	blockNumber base.Blknum        // perBlock: the block
 	app         *types.Appearance  // perTx: the transaction at this appearance

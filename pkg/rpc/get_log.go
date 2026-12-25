@@ -9,14 +9,40 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
-// GetLogsByNumber returns the logs of a block
-func (conn *Connection) GetLogsByNumber(bn base.Blknum, ts base.Timestamp) ([]types.Log, error) {
+// GetLogsByNumber returns the logs of a block. It follows GetReceipts' rules: with
+// HideAttackReceipts, a block holding a transaction listed in shanghai.csv is not asked for in one
+// request (that would include the listed one); its logs are taken from its receipts, asked for one
+// transaction at a time, and a listed transaction has none. Those are not cached.
+func (conn *Connection) GetLogsByNumber(bn base.Blknum, ts base.Timestamp, mode ReceiptMode) ([]types.Log, error) {
+	if err := (ReceiptRequest{mode: mode}).check(); err != nil {
+		return nil, err
+	}
+
 	logGroup := &types.LogGroup{
 		BlockNumber:      bn,
 		TransactionIndex: base.NOPOSN,
 	}
 	if err := conn.ReadFromCache(logGroup); err == nil {
 		return logGroup.Logs, nil
+	}
+
+	if mode == HideAttackReceipts {
+		if listed, err := types.BlockHasListedAttack(conn.Chain, bn); err != nil {
+			return nil, err
+		} else if listed {
+			receipts, err := conn.getBlockReceiptsOneByOne(bn)
+			if err != nil {
+				return nil, err
+			}
+			logs := make([]types.Log, 0)
+			for _, receipt := range receipts {
+				for _, log := range receipt.Logs {
+					log.Timestamp = ts
+					logs = append(logs, log)
+				}
+			}
+			return logs, nil
+		}
 	}
 
 	filter := LogFilter{
@@ -38,8 +64,8 @@ func (conn *Connection) GetLogsByNumber(bn base.Blknum, ts base.Timestamp) ([]ty
 }
 
 // GetLogsCountInBlock returns the number of logs in a block
-func (conn *Connection) GetLogsCountInBlock(bn base.Blknum, ts base.Timestamp) (uint64, error) {
-	if logs, err := conn.GetLogsByNumber(bn, ts); err != nil {
+func (conn *Connection) GetLogsCountInBlock(bn base.Blknum, ts base.Timestamp, mode ReceiptMode) (uint64, error) {
+	if logs, err := conn.GetLogsByNumber(bn, ts, mode); err != nil {
 		return 0, err
 	} else {
 		return uint64(len(logs)), nil
