@@ -17,10 +17,22 @@ func Test_cleanCommon(t *testing.T) {
 		wantModified bool
 	}{
 		{
-			name: "Tags lower than 8",
+			// #4164: tags 80 and up are no longer skipped
+			name: "Source tidied for a 90 tag",
 			args: args{
 				name: &types.Name{
-					Tags: "80",
+					Tags:   "90-Individuals:Other",
+					Source: "etherscan",
+				},
+			},
+			wantModified: true,
+		},
+		{
+			name: "Nothing to tidy",
+			args: args{
+				name: &types.Name{
+					Tags:   "90-Individuals:Other",
+					Source: "On chain",
 				},
 			},
 			wantModified: false,
@@ -65,6 +77,21 @@ func Test_cleanNonContract(t *testing.T) {
 			wantModified: true,
 			expectedName: &types.Name{
 				Tags: "90-Individuals:Other",
+			},
+		},
+		{
+			// #4164: a contract whose code is gone is not a person
+			name: "Self-destructed token keeps its tag",
+			args: args{
+				name: &types.Name{
+					Tags:       "50-Tokens:ERC20",
+					IsContract: true,
+				},
+			},
+			wantModified: false,
+			expectedName: &types.Name{
+				Tags:       "50-Tokens:ERC20",
+				IsContract: true,
 			},
 		},
 	}
@@ -255,8 +282,9 @@ func Test_cleanToken(t *testing.T) {
 
 func Test_cleanContract(t *testing.T) {
 	type args struct {
-		token *types.Token
-		name  *types.Name
+		token     *types.Token
+		name      *types.Name
+		unchecked bool // the token question could not be answered
 	}
 	tests := []struct {
 		name         string
@@ -294,10 +322,54 @@ func Test_cleanContract(t *testing.T) {
 				Tags:       "30-Contracts",
 			},
 		},
+		{
+			// #4164: the node did not answer, so a real token must keep its token fields
+			name: "Token question failed: keep token fields",
+			args: args{
+				name: &types.Name{
+					Name:       "PieDAO BTC++",
+					Symbol:     "BTC++",
+					Decimals:   18,
+					IsContract: true,
+					IsErc20:    true,
+					Tags:       "50-Tokens:ERC20",
+				},
+				unchecked: true,
+			},
+			wantModified: false,
+			wantErr:      false,
+			expectedName: &types.Name{
+				Name:       "PieDAO BTC++",
+				Symbol:     "BTC++",
+				Decimals:   18,
+				IsContract: true,
+				IsErc20:    true,
+				Tags:       "50-Tokens:ERC20",
+			},
+		},
+		{
+			// The contract answered with no token data, so the token fields go
+			name: "Answered not a token: clear token fields",
+			args: args{
+				name: &types.Name{
+					Name:       "Hifi Governor Bravo",
+					IsContract: true,
+					IsErc20:    true,
+					Tags:       "50-Tokens:ERC20",
+				},
+			},
+			wantModified: true,
+			wantErr:      false,
+			expectedName: &types.Name{
+				Name:       "Hifi Governor Bravo",
+				IsContract: true,
+				Tags:       "30-Contracts",
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotModified, err := cleanContract(tt.args.token, tt.args.name)
+			gotModified, err := cleanContract(tt.args.token, tt.args.name, !tt.args.unchecked)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("cleanContract() error = %v, wantErr %v", err, tt.wantErr)
 				return

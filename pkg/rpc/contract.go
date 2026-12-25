@@ -38,6 +38,13 @@ func (conn *Connection) IsContractAt(address base.Address, bn base.Blknum) error
 	}
 }
 
+// IsDelegationCode reports whether code is only an EIP-7702 pointer: a personal account pointing at
+// another address's code. The pointer is always 0xef0100 followed by a 20-byte address, and no real
+// contract can begin with 0xef (EIP-3541), so the test is exact.
+func IsDelegationCode(code []byte) bool {
+	return len(code) == 23 && code[0] == 0xef && code[1] == 0x01 && code[2] == 0x00
+}
+
 // GetContractCodeAt returns a code (if any) for an address at a block
 func (conn *Connection) GetContractCodeAt(addr base.Address, bn base.Blknum) ([]byte, error) {
 	if ec, err := conn.getClient(); err != nil {

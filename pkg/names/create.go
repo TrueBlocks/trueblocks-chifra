@@ -44,6 +44,7 @@ func customCreateName(chain string, name *types.Name) error {
 		backup.Restore()
 	}()
 
+	TrimFields(name)
 	name.IsCustom = true
 	customNamesMutex.Lock()
 	defer customNamesMutex.Unlock()
@@ -57,6 +58,7 @@ func customCreateName(chain string, name *types.Name) error {
 }
 
 func regularCreateName(name *types.Name) (err error) {
+	TrimFields(name)
 	regularNamesMutex.Lock()
 	defer regularNamesMutex.Unlock()
 

@@ -29,6 +29,10 @@ const tokenStateSymbol tokenStateSelector = "0x95d89b41"
 const tokenStateName tokenStateSelector = "0x06fdde03"
 const tokenStateBalanceOf tokenStateSelector = "0x70a08231"
 
+// ErrNotAToken means the contract answered but gave no name, symbol or decimals. Any other error
+// from GetTokenState means the question could not be asked or answered (#4164).
+var ErrNotAToken = errors.New("address is not token")
+
 // GetTokenState returns token state for given block. `hexBlockNo` can be "latest" or "" for the latest
 // block or decimal number or hex number with 0x prefix. (search: FromRpc)
 func (conn *Connection) GetTokenState(tokenAddress base.Address, hexBlockNo string) (token *types.Token, err error) {
@@ -125,7 +129,7 @@ func (conn *Connection) GetTokenState(tokenAddress base.Address, hexBlockNo stri
 	// TODO: According to ERC-20, name, symbol and decimals are optional, but such a token
 	// TODO: would be of no use to us
 	if name == "" && symbol == "" && decimals == 0 {
-		return nil, errors.New(tokenAddress.Hex() + " address is not token")
+		return nil, fmt.Errorf("%s %w", tokenAddress.Hex(), ErrNotAToken)
 	}
 
 	tokenType := types.TokenErc20

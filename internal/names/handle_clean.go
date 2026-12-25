@@ -51,6 +51,11 @@ func (opts *NamesOptions) HandleClean(rCtx *output.RenderCtx) error {
 			message = strings.Replace(message, "names have been", "name has been", 1)
 		}
 		logger.Info(message)
+		if opts.Regular && !opts.DryRun && modifiedCount > 0 {
+			// The build copies the repo's names.tab over this one, so a clean is lost unless copied back (#4164).
+			logger.Info("To keep these changes, copy", sourcePath, "to src/other/install/names/names.tab in trueblocks-core.")
+			logger.Info("The next build overwrites the copy in the config folder.")
+		}
 	}
 
 	if opts.Globals.IsApiMode() {
@@ -87,20 +92,17 @@ func (opts *NamesOptions) cleanNames() (int, error) {
 	// Prepare progress reporting. We will report percentage.
 	total := len(allNames)
 	var done atomic.Int32
-	modifiedCount := 0
-	type Progress struct {
-		ProgressDelta int32
-		Modified      bool
-	}
-	progressChan := make(chan Progress)
+	// changedCount counts rows that really differ after cleaning (#4164). It is kept here, not by the
+	// progress reporter, so it is complete as soon as the iteration ends.
+	var changedCount atomic.Int32
+	// skippedCount counts rows the node could not be asked about; they are left as they were.
+	var skippedCount atomic.Int32
+	progressChan := make(chan int32)
 	defer close(progressChan)
 	// Listen on a channel and whenever it updates, call `reportProgress`
 	go func() {
-		for progress := range progressChan {
-			doneNow := done.Add(progress.ProgressDelta)
-			if progress.Modified {
-				modifiedCount += int(progress.ProgressDelta)
-			}
+		for delta := range progressChan {
+			doneNow := done.Add(delta)
 			logger.PctProgress(doneNow, total, 10)
 		}
 	}()
@@ -113,33 +115,32 @@ func (opts *NamesOptions) cleanNames() (int, error) {
 	}()
 
 	iterFunc := func(address base.Address, name types.Name) error {
-		modified, err := cleanName(chain, &name)
-		if err != nil {
-			return wrapErrorWithAddr(&address, err)
-		}
-		if isPrefund := prefundMap[name.Address]; isPrefund != name.IsPrefund {
-			name.IsPrefund = isPrefund
-			modified = true
-		}
-
-		progressChan <- Progress{
-			ProgressDelta: 1,
-			Modified:      modified,
-		}
-
-		if !modified {
+		before := name
+		if _, err := cleanName(chain, &name); err != nil {
+			// One failed request must not cost the whole run: leave the row alone and go on. A later
+			// clean checks it again (#4164).
+			logger.Warn("could not check; row left as it was:", wrapErrorWithAddr(&address, err))
+			skippedCount.Add(1)
+			progressChan <- 1
 			return nil
 		}
+		name.IsPrefund = prefundMap[name.Address]
+
+		progressChan <- 1
+
+		// A rule may act without changing anything; only a real difference counts and is written.
+		if sameRow(&before, &name) {
+			return nil
+		}
+		changedCount.Add(1)
 
 		// update names in-memory cache
+		dbType := names.DatabaseCustom
 		if opts.Regular {
-			if err = names.UpdateName(names.DatabaseRegular, chain, &name); err != nil {
-				return wrapErrorWithAddr(&address, err)
-			}
-		} else {
-			if err = names.UpdateName(names.DatabaseCustom, chain, &name); err != nil {
-				return wrapErrorWithAddr(&address, err)
-			}
+			dbType = names.DatabaseRegular
+		}
+		if err := names.UpdateName(dbType, chain, &name); err != nil {
+			return wrapErrorWithAddr(&address, err)
 		}
 		return nil
 	}
@@ -155,6 +156,11 @@ func (opts *NamesOptions) cleanNames() (int, error) {
 		return 0, stepErr
 	}
 
+	if skipped := skippedCount.Load(); skipped > 0 {
+		logger.Warn(skipped, "names could not be checked and were left as they were. Run the clean again to check them.")
+	}
+
+	modifiedCount := int(changedCount.Load())
 	if modifiedCount == 0 {
 		return 0, nil
 	}
@@ -164,6 +170,23 @@ func (opts *NamesOptions) cleanNames() (int, error) {
 	}
 
 	return modifiedCount, names.CustomWriteNames(chain, opts.DryRun)
+}
+
+// sameRow reports whether two names would be written to the names file identically: it compares
+// the twelve values the file holds (#4164).
+func sameRow(a, b *types.Name) bool {
+	return a.Tags == b.Tags &&
+		a.Address == b.Address &&
+		a.Name == b.Name &&
+		a.Symbol == b.Symbol &&
+		a.Source == b.Source &&
+		a.Decimals == b.Decimals &&
+		a.Deleted == b.Deleted &&
+		a.IsCustom == b.IsCustom &&
+		a.IsPrefund == b.IsPrefund &&
+		a.IsContract == b.IsContract &&
+		a.IsErc20 == b.IsErc20 &&
+		a.IsErc721 == b.IsErc721
 }
 
 // wrapErrorWithAddr prepends `err` with `address`, so that we can learn which name caused troubles
@@ -193,25 +216,48 @@ func cleanName(chain string, name *types.Name) (bool, error) {
 	var err error
 
 	conn := rpc.TempConnection(chain)
-	if err = conn.IsContractAtLatest(name.Address); err != nil && !errors.Is(err, rpc.ErrNotAContract) {
+	code, err := conn.GetContractCodeAt(name.Address, base.NOPOSN)
+	if err != nil {
 		return modified, err
 	}
 
-	isContract := !errors.Is(err, rpc.ErrNotAContract)
-	modified = cleanCommon(name)
+	modified = names.TrimFields(name) // every string field, broad whitespace (#4164)
+	if cleanCommon(name) {
+		modified = true
+	}
 
-	if !isContract {
-		err = nil // not an error to not be a contract
+	// A personal account pointing at borrowed code (EIP-7702) has code, so it is a contract on chain,
+	// but a key still runs it: it keeps its tag and is marked (7702) in its name (#4164).
+	if rpc.IsDelegationCode(code) {
+		if clean7702(name) {
+			modified = true
+		}
+		return modified, nil
+	}
+
+	// Any other code, or none, means the pointer (if there was one) is gone.
+	if unmark7702(name) {
+		modified = true
+	}
+
+	if len(code) == 0 {
 		if mod := cleanNonContract(name); mod {
 			modified = true
 		}
-		return modified, err
+		return modified, nil
 	}
 
 	// If this address is not a token, we're done
-	tokenState, _ := conn.GetTokenState(name.Address, "latest")
+	tokenState, tokenErr := conn.GetTokenState(name.Address, "latest")
 
-	contractModified, err := cleanContract(tokenState, name)
+	// A failed question is not a "no": only a contract that answered with no token data loses its
+	// token fields. Otherwise the row's token fields are left as they were (#4164).
+	checked := tokenErr == nil || errors.Is(tokenErr, rpc.ErrNotAToken)
+	if !checked {
+		logger.Warn("could not check token state; token fields left as they were:", name.Address.Hex(), tokenErr)
+	}
+
+	contractModified, err := cleanContract(tokenState, name, checked)
 	if err != nil {
 		return modified, err
 	}
@@ -221,10 +267,6 @@ func cleanName(chain string, name *types.Name) (bool, error) {
 }
 
 func cleanCommon(name *types.Name) (modified bool) {
-	if name.Tags > "79999" {
-		return false
-	}
-
 	lowerCaseSource := strings.ToLower(name.Source)
 	switch lowerCaseSource {
 	case "etherscan":
@@ -294,7 +336,9 @@ func mergeParenthesizedText(tokenName, oldName string) string {
 	return tokenBaseName + " (" + mergedContent + ")"
 }
 
-func cleanContract(token *types.Token, name *types.Name) (modified bool, err error) {
+// cleanContract fixes a contract's row. checked is false when the token question could not be
+// answered; the row's token fields are then left alone.
+func cleanContract(token *types.Token, name *types.Name, checked bool) (modified bool, err error) {
 	if !name.IsContract {
 		// This is not a bug. We want to re-assign it here.
 		name.IsContract = true
@@ -306,7 +350,7 @@ func cleanContract(token *types.Token, name *types.Name) (modified bool, err err
 		if !modified && tokenModified {
 			modified = true
 		}
-	} else {
+	} else if checked {
 		if name.IsErc20 || name.IsErc721 {
 			// Not a token
 			name.IsErc20 = false
@@ -325,13 +369,13 @@ func cleanContract(token *types.Token, name *types.Name) (modified bool, err err
 		modified = true
 	}
 
-	trimmedName := strings.Trim(name.Name, " ")
+	trimmedName := names.TrimSpaceLike(name.Name)
 	if name.Name != trimmedName {
 		name.Name = trimmedName
 		modified = true
 	}
 
-	trimmedSymbol := strings.Trim(name.Symbol, " ")
+	trimmedSymbol := names.TrimSpaceLike(name.Symbol)
 	if name.Symbol != trimmedSymbol {
 		name.Symbol = trimmedSymbol
 		modified = true
@@ -387,7 +431,7 @@ func cleanToken(name *types.Name, token *types.Token) (modified bool) {
 	// token.Name, e.g.: 0x2ac0ac19f8680d5e9fdebad515f596265134f018. Comment from C++ code:
 	// some sort of hacky renaming for Kickback
 	if tokenName != "" && strings.Count(tokenName, "-") < 4 {
-		tokenName = strings.Trim(tokenName, " ")
+		tokenName = names.TrimSpaceLike(tokenName)
 		if name.Name != tokenName {
 			name.Name = tokenName
 			modified = true
@@ -395,7 +439,7 @@ func cleanToken(name *types.Name, token *types.Token) (modified bool) {
 	}
 
 	if token.Symbol != "" {
-		tokenSymbol := strings.Trim(token.Symbol, " ")
+		tokenSymbol := names.TrimSpaceLike(token.Symbol)
 
 		if name.Symbol != tokenSymbol {
 			name.Symbol = tokenSymbol
@@ -432,7 +476,14 @@ func cleanToken(name *types.Name, token *types.Token) (modified bool) {
 	return
 }
 
+// cleanNonContract files an address with no code as a personal account. A row already marked as a
+// contract is left alone: it was a contract whose code is gone (self-destructed), not a person, and
+// until names carry notes (#4178) isContract is the only record of that (#4164).
 func cleanNonContract(name *types.Name) (modified bool) {
+	if name.IsContract {
+		return false
+	}
+
 	if name.Tags == "30-Contracts:Humanity DAO" {
 		name.Tags = "90-Individuals:Humanity DAO"
 		modified = true
@@ -452,7 +503,6 @@ func cleanNonContract(name *types.Name) (modified bool) {
 // Finish clean
 //
 // Prequisite:
-//		if tags is >= 8 (as a string), return without modification noting that tags over '8' character are reserved
 //		latestBlock = testMode ? 10800000 : getLatestBlock_client()
 //
 // Source:
