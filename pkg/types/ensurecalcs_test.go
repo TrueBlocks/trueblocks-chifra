@@ -26,7 +26,6 @@ func TestEnsureCalcsPopulation(t *testing.T) {
 			"ethGasPrice":    "0.000000020000000000",
 			"gasCost":        "420000000000000",
 			"compressedLogs": "",
-			"hasToken":       false,
 			"isError":        false,
 			"timestamp":      int64(1699000000),
 		}

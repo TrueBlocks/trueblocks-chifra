@@ -253,7 +253,6 @@ func (p *EtherscanProvider) defaultConvertSlurpType(address string, requestType 
 		Input:            trans.Input,
 		Value:            trans.Value,
 		ContractAddress:  trans.ContractAddress,
-		HasToken:         requestType == "nfts" || requestType == "token" || requestType == "1155",
 	}
 	// s.IsError = trans.TxReceiptStatus == "0"
 

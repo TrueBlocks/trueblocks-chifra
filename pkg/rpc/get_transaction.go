@@ -36,7 +36,6 @@ func (conn *Connection) GetTransactionByNumberAndId(bn base.Blknum, txid base.Tx
 	receipt := receipts[0]
 
 	trans.Timestamp = blockTs
-	trans.HasToken = types.IsTokenFunction(trans.Input)
 	trans.GasUsed = receipt.GasUsed
 	trans.IsError = receipt.IsError
 	trans.Receipt = &receipt
@@ -129,7 +128,6 @@ func (conn *Connection) getTransactionByAppearance(app *types.Appearance, traceR
 	}
 
 	trans.Timestamp = blockTs
-	trans.HasToken = types.IsTokenFunction(trans.Input)
 	trans.GasUsed = receipt.GasUsed
 	trans.IsError = receipt.IsError
 	trans.Receipt = &receipt

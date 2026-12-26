@@ -82,7 +82,6 @@ func (conn *Connection) GetBlockBodyByNumber(bn base.Blknum) (types.Block, error
 		block.Transactions[i].IsError = receipt.IsError
 		block.Transactions[i].Receipt = receipt
 		block.Transactions[i].Timestamp = block.Timestamp
-		block.Transactions[i].HasToken = types.IsTokenFunction(block.Transactions[i].Input)
 
 		_ = conn.WriteToCache(&block.Transactions[i], walk.Cache_Transactions, block.Timestamp)
 	}

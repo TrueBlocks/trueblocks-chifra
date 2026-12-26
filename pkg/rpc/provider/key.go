@@ -114,7 +114,6 @@ func transactionToSlurp(tx *types.Transaction) *types.Slurp {
 		Gas:      tx.Gas,
 		GasPrice: tx.GasPrice,
 		GasUsed:  tx.GasUsed,
-		HasToken: tx.HasToken,
 		Hash:     tx.Hash,
 		Input:    tx.Input,
 		IsError:  tx.IsError,

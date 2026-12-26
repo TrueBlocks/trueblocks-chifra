@@ -20,7 +20,6 @@ const (
 	TransactionGas              TransactionField = "gas"
 	TransactionGasPrice         TransactionField = "gasPrice"
 	TransactionGasUsed          TransactionField = "gasUsed"
-	TransactionHasToken         TransactionField = "hasToken"
 	TransactionIsError          TransactionField = "isError"
 	TransactionTimestamp        TransactionField = "timestamp"
 	TransactionTo               TransactionField = "to"
@@ -31,7 +30,7 @@ const (
 
 // GetSortFieldsTransaction returns a []string of valid sort fields for the type.
 func GetSortFieldsTransaction() []string {
-	return []string{"blockNumber", "date", "from", "gas", "gasPrice", "gasUsed", "hasToken", "isError", "timestamp", "to", "transactionIndex", "type", "value"}
+	return []string{"blockNumber", "date", "from", "gas", "gasPrice", "gasUsed", "isError", "timestamp", "to", "transactionIndex", "type", "value"}
 }
 
 // TransactionBy returns a comparison function for sorting Transaction instances by the given field.
@@ -79,13 +78,6 @@ func TransactionBy(field TransactionField, order SortOrder) func(p1, p2 Transact
 				return p1.GasUsed < p2.GasUsed
 			}
 			return p1.GasUsed > p2.GasUsed
-		}
-	case TransactionHasToken: // bool
-		return func(p1, p2 Transaction) bool {
-			if order == Ascending {
-				return !p1.HasToken && p2.HasToken
-			}
-			return p1.HasToken && !p2.HasToken
 		}
 	case TransactionIsError: // bool
 		return func(p1, p2 Transaction) bool {

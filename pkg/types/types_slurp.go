@@ -18,6 +18,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/cache"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/version"
 )
 
 // EXISTING_CODE
@@ -35,7 +36,6 @@ type Slurp struct {
 	Gas                 base.Gas       `json:"gas"`
 	GasPrice            base.Gas       `json:"gasPrice"`
 	GasUsed             base.Gas       `json:"gasUsed"`
-	HasToken            bool           `json:"hasToken"`
 	Hash                base.Hash      `json:"hash"`
 	Input               string         `json:"input"`
 	IsError             bool           `json:"-"`
@@ -107,7 +107,6 @@ func (s *Slurp) Model(chain, format string, verbose bool, extraOpts map[string]a
 			"date",
 			"from",
 			"to",
-			"hasToken",
 			"isError",
 			"hash",
 			"gasPrice",
@@ -173,9 +172,6 @@ func (s *Slurp) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 		model["hash"] = s.Hash
 	}
 
-	if s.HasToken {
-		model["hasToken"] = s.HasToken
-	}
 	if s.IsError {
 		model["isError"] = s.IsError
 	}
@@ -255,7 +251,6 @@ func (s *Slurp) CalcMap(p *ModelProps) map[string]any {
 		}
 
 	} else {
-		model["hasToken"] = s.HasToken
 		model["isError"] = s.IsError
 		// etherscan sometimes returns this word instead of a hex address
 		input := s.Input
@@ -384,11 +379,6 @@ func (s *Slurp) MarshalCache(writer io.Writer) (err error) {
 		return err
 	}
 
-	// HasToken
-	if err = base.WriteValue(writer, s.HasToken); err != nil {
-		return err
-	}
-
 	// Hash
 	if err = base.WriteValue(writer, &s.Hash); err != nil {
 		return err
@@ -511,9 +501,13 @@ func (s *Slurp) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error)
 		return err
 	}
 
-	// HasToken
-	if err = base.ReadValue(reader, &s.HasToken, fileVersion); err != nil {
-		return err
+	// Used to be HasToken, since removed
+	vHasToken := version.NewVersion("6.9.2")
+	if fileVersion <= vHasToken.Uint64() {
+		var val bool
+		if err = base.ReadValue(reader, &val, fileVersion); err != nil {
+			return err
+		}
 	}
 
 	// Hash
@@ -596,7 +590,6 @@ type SlurpCalcs struct {
 	ContractAddress string      `json:"contractAddress,omitempty"`
 	Input           string      `json:"input,omitempty"`
 	ArticulatedTx   interface{} `json:"articulatedTx,omitempty"`
-	HasToken        bool        `json:"hasToken,omitempty"`
 	IsError         bool        `json:"isError,omitempty"`
 	// EXISTING_CODE
 }
