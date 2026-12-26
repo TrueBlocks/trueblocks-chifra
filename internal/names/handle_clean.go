@@ -476,11 +476,19 @@ func cleanToken(name *types.Name, token *types.Token) (modified bool) {
 	return
 }
 
+// markerSelfDestructed is added to the name of a contract whose code is gone. Unlike the 7702
+// marker it never comes off: a self-destructed contract does not come back.
+const markerSelfDestructed = "self-destructed"
+
 // cleanNonContract files an address with no code as a personal account. A row already marked as a
-// contract is left alone: it was a contract whose code is gone (self-destructed), not a person, and
-// until names carry notes (#4178) isContract is the only record of that (#4164).
+// contract was a contract whose code is gone (self-destructed), not a person: it keeps its tag,
+// which says what it was, and its name is marked (self-destructed) until names carry notes (#4178).
 func cleanNonContract(name *types.Name) (modified bool) {
 	if name.IsContract {
+		if marked := addMarker(name.Name, markerSelfDestructed); marked != name.Name {
+			name.Name = marked
+			return true
+		}
 		return false
 	}
 

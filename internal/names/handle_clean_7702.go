@@ -36,30 +36,49 @@ func unmark7702(name *types.Name) (modified bool) {
 	return true
 }
 
-// hasMarker7702 reports whether a name carries the marker in any of the forms addMarker7702 writes.
+// hasMarker7702 reports whether a name carries the 7702 marker.
 func hasMarker7702(name string) bool {
-	return strings.Contains(name, "("+marker7702+")") || strings.Contains(name, ", "+marker7702+")")
+	return hasMarker(name, marker7702)
 }
 
-// addMarker7702 returns the name with the marker added once.
+// addMarker7702 returns the name with the 7702 marker added once.
 func addMarker7702(name string) string {
-	if hasMarker7702(name) {
+	return addMarker(name, marker7702)
+}
+
+// removeMarker7702 returns the name with the 7702 marker taken out.
+func removeMarker7702(name string) string {
+	return removeMarker(name, marker7702)
+}
+
+// Bracket markers note an address's history in its name until names carry notes (#4178).
+// A marker goes inside the name's closing brackets if it has some: "Alice (7702)",
+// "Alice (Gitcoin, 7702)".
+
+// hasMarker reports whether a name carries the marker in any of the forms addMarker writes.
+func hasMarker(name, marker string) bool {
+	return strings.Contains(name, "("+marker+")") || strings.Contains(name, ", "+marker+")")
+}
+
+// addMarker returns the name with the marker added once.
+func addMarker(name, marker string) string {
+	if hasMarker(name, marker) {
 		return name
 	}
 	switch {
 	case name == "":
-		return "(" + marker7702 + ")"
+		return "(" + marker + ")"
 	case strings.HasSuffix(name, ")") && strings.Contains(name, "("):
-		return strings.TrimSuffix(name, ")") + ", " + marker7702 + ")"
+		return strings.TrimSuffix(name, ")") + ", " + marker + ")"
 	default:
-		return name + " (" + marker7702 + ")"
+		return name + " (" + marker + ")"
 	}
 }
 
-// removeMarker7702 returns the name with the marker taken out, in any of the forms addMarker7702 writes.
-func removeMarker7702(name string) string {
-	name = strings.Replace(name, ", "+marker7702+")", ")", 1)
-	name = strings.Replace(name, " ("+marker7702+")", "", 1)
-	name = strings.Replace(name, "("+marker7702+")", "", 1)
+// removeMarker returns the name with the marker taken out, in any of the forms addMarker writes.
+func removeMarker(name, marker string) string {
+	name = strings.Replace(name, ", "+marker+")", ")", 1)
+	name = strings.Replace(name, " ("+marker+")", "", 1)
+	name = strings.Replace(name, "("+marker+")", "", 1)
 	return strings.TrimSpace(name)
 }
