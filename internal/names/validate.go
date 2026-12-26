@@ -40,9 +40,6 @@ func (opts *NamesOptions) validateNames() error {
 		if opts.Clean || len(opts.Autoname) > 0 || opts.anyCrud() {
 			return validate.Usage("You may not use the {0} option when editing names.", "--count")
 		}
-		if len(opts.Terms) > 0 {
-			return validate.Usage("The {0} option is not available{1}.", "--count", " with search terms")
-		}
 		/*
 			Custom    bool                  `json:"custom,omitempty"`    // Include only custom named accounts in the search
 			Prefund   bool                  `json:"prefund,omitempty"`   // Include prefund accounts in the search

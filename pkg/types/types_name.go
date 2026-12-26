@@ -37,6 +37,7 @@ type Name struct {
 	// EXISTING_CODE
 	Prefund base.Wei `json:"prefund,omitempty"`
 	Parts   Parts    `json:"parts,omitempty"`
+	Count   uint64   `json:"count,omitempty"` // names carrying the tag, for chifra names --tags --count (#4181)
 	// EXISTING_CODE
 }
 
@@ -62,6 +63,11 @@ func (s *Name) Model(chain, format string, verbose bool, extraOpts map[string]an
 		return Model{
 			Data:  map[string]any{"tags": s.Tags},
 			Order: []string{"tags"},
+		}
+	case "tagsCount":
+		return Model{
+			Data:  map[string]any{"tags": s.Tags, "count": s.Count},
+			Order: []string{"tags", "count"},
 		}
 	case "address":
 		return Model{
