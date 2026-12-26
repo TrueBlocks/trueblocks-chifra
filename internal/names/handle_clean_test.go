@@ -81,7 +81,7 @@ func Test_cleanNonContract(t *testing.T) {
 		},
 		{
 			// #4164: a contract whose code is gone is not a person
-			name: "Self-destructed token keeps its tag and is marked",
+			name: "Self-destructed token keeps its tag and is noted",
 			args: args{
 				name: &types.Name{
 					Tags:       "50-Tokens:ERC20",
@@ -92,23 +92,26 @@ func Test_cleanNonContract(t *testing.T) {
 			wantModified: true,
 			expectedName: &types.Name{
 				Tags:       "50-Tokens:ERC20",
-				Name:       "TestDAI (self-destructed)",
+				Name:       "TestDAI",
+				Notes:      "self-destructed",
 				IsContract: true,
 			},
 		},
 		{
-			name: "Self-destructed and already marked: nothing to do",
+			name: "Self-destructed and already noted: nothing to do",
 			args: args{
 				name: &types.Name{
 					Tags:       "30-Contracts",
-					Name:       "Chainlink GBP-USD Aggregator (v1, self-destructed)",
+					Name:       "Chainlink GBP-USD Aggregator (v1)",
+					Notes:      "deprecated, self-destructed",
 					IsContract: true,
 				},
 			},
 			wantModified: false,
 			expectedName: &types.Name{
 				Tags:       "30-Contracts",
-				Name:       "Chainlink GBP-USD Aggregator (v1, self-destructed)",
+				Name:       "Chainlink GBP-USD Aggregator (v1)",
+				Notes:      "deprecated, self-destructed",
 				IsContract: true,
 			},
 		},

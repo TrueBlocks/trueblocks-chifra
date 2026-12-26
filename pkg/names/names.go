@@ -101,25 +101,36 @@ func (gr *NameReader) Read() (types.Name, error) {
 		return types.Name{}, err
 	}
 
+	// A column the file does not have reads as empty. Looking it up directly would give index 0,
+	// the tags, for every missing column (#4178).
+	col := func(column string) string {
+		if index, ok := gr.header[column]; ok && index < len(record) {
+			return record[index]
+		}
+		return ""
+	}
+
 	return types.Name{
-		Tags:       record[gr.header["tags"]],
-		Address:    base.HexToAddress(strings.ToLower(record[gr.header["address"]])),
-		Name:       record[gr.header["name"]],
-		Decimals:   base.MustParseUint64(record[gr.header["decimals"]]),
-		Symbol:     record[gr.header["symbol"]],
-		Source:     record[gr.header["source"]],
-		Deleted:    record[gr.header["deleted"]] == "true",
-		IsCustom:   record[gr.header["isCustom"]] == "true",
-		IsPrefund:  record[gr.header["isPrefund"]] == "true",
-		IsContract: record[gr.header["isContract"]] == "true",
-		IsErc20:    record[gr.header["isErc20"]] == "true",
-		IsErc721:   record[gr.header["isErc721"]] == "true",
+		Tags:       col("tags"),
+		Address:    base.HexToAddress(strings.ToLower(col("address"))),
+		Name:       col("name"),
+		Decimals:   base.MustParseUint64(col("decimals")),
+		Symbol:     col("symbol"),
+		Source:     col("source"),
+		Deleted:    col("deleted") == "true",
+		IsCustom:   col("isCustom") == "true",
+		IsPrefund:  col("isPrefund") == "true",
+		IsContract: col("isContract") == "true",
+		IsErc20:    col("isErc20") == "true",
+		IsErc721:   col("isErc721") == "true",
+		Notes:      col("notes"),
 	}, nil
 }
 
 func NewNameReader(source io.Reader) (NameReader, error) {
 	reader := csv.NewReader(source)
 	reader.Comma = '\t'
+	reader.FieldsPerRecord = -1 // rows may lack trailing columns, such as notes, which read as empty
 
 	headerRow, err := reader.Read()
 	if err != nil {

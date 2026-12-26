@@ -21,7 +21,7 @@ func (opts *TokensOptions) HandleShow(rCtx *output.RenderCtx) error {
 		addrRange = uniqueAddrs(opts.Addrs[:len(opts.Addrs)-1])
 	} else {
 		singleAddr = base.HexToAddress(opts.Addrs[0]) // normal case. First address is token, the rest are addresses for balances.
-		addrRange = uniqueAddrs(opts.Addrs[1:]) // a token may hold itself, so it may appear here once
+		addrRange = uniqueAddrs(opts.Addrs[1:])       // a token may hold itself, so it may appear here once
 	}
 
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {

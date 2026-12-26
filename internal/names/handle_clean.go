@@ -173,7 +173,7 @@ func (opts *NamesOptions) cleanNames() (int, error) {
 }
 
 // sameRow reports whether two names would be written to the names file identically: it compares
-// the twelve values the file holds (#4164).
+// the values the file holds (#4164, #4178).
 func sameRow(a, b *types.Name) bool {
 	return a.Tags == b.Tags &&
 		a.Address == b.Address &&
@@ -186,7 +186,8 @@ func sameRow(a, b *types.Name) bool {
 		a.IsPrefund == b.IsPrefund &&
 		a.IsContract == b.IsContract &&
 		a.IsErc20 == b.IsErc20 &&
-		a.IsErc721 == b.IsErc721
+		a.IsErc721 == b.IsErc721 &&
+		a.Notes == b.Notes
 }
 
 // wrapErrorWithAddr prepends `err` with `address`, so that we can learn which name caused troubles
@@ -227,7 +228,7 @@ func cleanName(chain string, name *types.Name) (bool, error) {
 	}
 
 	// A personal account pointing at borrowed code (EIP-7702) has code, so it is a contract on chain,
-	// but a key still runs it: it keeps its tag and is marked (7702) in its name (#4164).
+	// but a key still runs it: it keeps its tag and its notes say 7702 (#4164, #4178).
 	if rpc.IsDelegationCode(code) {
 		if clean7702(name) {
 			modified = true
@@ -476,17 +477,13 @@ func cleanToken(name *types.Name, token *types.Token) (modified bool) {
 	return
 }
 
-// markerSelfDestructed is added to the name of a contract whose code is gone. Unlike the 7702
-// marker it never comes off: a self-destructed contract does not come back.
-const markerSelfDestructed = "self-destructed"
-
 // cleanNonContract files an address with no code as a personal account. A row already marked as a
 // contract was a contract whose code is gone (self-destructed), not a person: it keeps its tag,
-// which says what it was, and its name is marked (self-destructed) until names carry notes (#4178).
+// which says what it was, and its notes say self-destructed (#4179, #4178).
 func cleanNonContract(name *types.Name) (modified bool) {
 	if name.IsContract {
-		if marked := addMarker(name.Name, markerSelfDestructed); marked != name.Name {
-			name.Name = marked
+		if noted := addNote(name.Notes, noteSelfDestructed); noted != name.Notes {
+			name.Notes = noted
 			return true
 		}
 		return false

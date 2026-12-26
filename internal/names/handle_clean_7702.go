@@ -6,79 +6,84 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
-// marker7702 is added to the name of a personal account that points at borrowed code (EIP-7702).
-// It goes inside the name's closing brackets if it has some: "Alice (7702)", "Alice (Gitcoin, 7702)".
-const marker7702 = "7702"
+// note7702 is noted on a personal account that points at borrowed code (EIP-7702).
+const note7702 = "7702"
+
+// noteSelfDestructed is noted on a contract whose code is gone. Unlike the 7702 note it never
+// comes off: a self-destructed contract does not come back.
+const noteSelfDestructed = "self-destructed"
 
 // clean7702 marks a row whose address holds only an EIP-7702 pointer: it is a contract on chain, so
-// isContract is set, and its name carries the marker. Its tag is left alone (#4164).
+// isContract is set, and its notes say 7702. Its tag is left alone (#4164, #4178).
 func clean7702(name *types.Name) (modified bool) {
 	if !name.IsContract {
 		name.IsContract = true
 		modified = true
 	}
-	if marked := addMarker7702(name.Name); marked != name.Name {
-		name.Name = marked
+	if noted := addNote(name.Notes, note7702); noted != name.Notes {
+		name.Notes = noted
 		modified = true
 	}
 	return
 }
 
-// unmark7702 undoes clean7702 once the pointer is gone: the marker comes off and isContract goes
-// back to false. This is the only way a row stops being a contract. A row without the marker is
+// unmark7702 undoes clean7702 once the pointer is gone: the note comes off and isContract goes
+// back to false. This is the only way a row stops being a contract. A row without the note is
 // left alone (#4164).
 func unmark7702(name *types.Name) (modified bool) {
-	if !hasMarker7702(name.Name) {
+	if !hasNote(name.Notes, note7702) {
 		return false
 	}
-	name.Name = removeMarker7702(name.Name)
+	name.Notes = removeNote(name.Notes, note7702)
 	name.IsContract = false
 	return true
 }
 
-// hasMarker7702 reports whether a name carries the 7702 marker.
-func hasMarker7702(name string) bool {
-	return hasMarker(name, marker7702)
-}
+// Notes are free text (#4178): nothing checks what they hold. The clean writes its own notes as
+// plain words separated by commas, and finds them again by splitting on the commas.
 
-// addMarker7702 returns the name with the 7702 marker added once.
-func addMarker7702(name string) string {
-	return addMarker(name, marker7702)
-}
-
-// removeMarker7702 returns the name with the 7702 marker taken out.
-func removeMarker7702(name string) string {
-	return removeMarker(name, marker7702)
-}
-
-// Bracket markers note an address's history in its name until names carry notes (#4178).
-// A marker goes inside the name's closing brackets if it has some: "Alice (7702)",
-// "Alice (Gitcoin, 7702)".
-
-// hasMarker reports whether a name carries the marker in any of the forms addMarker writes.
-func hasMarker(name, marker string) bool {
-	return strings.Contains(name, "("+marker+")") || strings.Contains(name, ", "+marker+")")
-}
-
-// addMarker returns the name with the marker added once.
-func addMarker(name, marker string) string {
-	if hasMarker(name, marker) {
-		return name
+func splitNotes(notes string) []string {
+	ret := []string{}
+	for _, part := range strings.Split(notes, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			ret = append(ret, part)
+		}
 	}
-	switch {
-	case name == "":
-		return "(" + marker + ")"
-	case strings.HasSuffix(name, ")") && strings.Contains(name, "("):
-		return strings.TrimSuffix(name, ")") + ", " + marker + ")"
-	default:
-		return name + " (" + marker + ")"
-	}
+	return ret
 }
 
-// removeMarker returns the name with the marker taken out, in any of the forms addMarker writes.
-func removeMarker(name, marker string) string {
-	name = strings.Replace(name, ", "+marker+")", ")", 1)
-	name = strings.Replace(name, " ("+marker+")", "", 1)
-	name = strings.Replace(name, "("+marker+")", "", 1)
-	return strings.TrimSpace(name)
+// hasNote reports whether one of the comma-separated notes is exactly the given word.
+func hasNote(notes, word string) bool {
+	for _, part := range splitNotes(notes) {
+		if part == word {
+			return true
+		}
+	}
+	return false
+}
+
+// addNote returns the notes with the word added once, at the end.
+func addNote(notes, word string) string {
+	if hasNote(notes, word) {
+		return notes
+	}
+	if strings.TrimSpace(notes) == "" {
+		return word
+	}
+	return strings.TrimSpace(notes) + ", " + word
+}
+
+// removeNote returns the notes without the word. If the word was not there, the notes come back
+// unchanged.
+func removeNote(notes, word string) string {
+	if !hasNote(notes, word) {
+		return notes
+	}
+	kept := []string{}
+	for _, part := range splitNotes(notes) {
+		if part != word {
+			kept = append(kept, part)
+		}
+	}
+	return strings.Join(kept, ", ")
 }

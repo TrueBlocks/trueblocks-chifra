@@ -25,7 +25,7 @@ func TrimSpaceLike(s string) string {
 
 // TrimFields trims every string field of a name and reports whether any of them changed (#4164).
 func TrimFields(name *types.Name) (modified bool) {
-	for _, field := range []*string{&name.Tags, &name.Name, &name.Symbol, &name.Source} {
+	for _, field := range []*string{&name.Tags, &name.Name, &name.Symbol, &name.Source, &name.Notes} {
 		if trimmed := TrimSpaceLike(*field); trimmed != *field {
 			*field = trimmed
 			modified = true

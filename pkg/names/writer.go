@@ -22,6 +22,7 @@ var defaultHeader = []string{
 	"isContract",
 	"isErc20",
 	"isErc721",
+	"notes",
 }
 
 type nameWriterFormat int
@@ -74,6 +75,7 @@ func (w *NameWriter) Write(name *types.Name) (err error) {
 		fmt.Sprint(name.IsContract),
 		fmt.Sprint(name.IsErc20),
 		fmt.Sprint(name.IsErc721),
+		name.Notes,
 	})
 
 	return

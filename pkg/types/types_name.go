@@ -29,6 +29,7 @@ type Name struct {
 	IsErc721    bool         `json:"isErc721,omitempty"`
 	IsPrefund   bool         `json:"isPrefund,omitempty"`
 	Name        string       `json:"name"`
+	Notes       string       `json:"notes,omitempty"`
 	Source      string       `json:"source"`
 	Symbol      string       `json:"symbol"`
 	Tags        string       `json:"tags"`
@@ -174,6 +175,10 @@ func (s *Name) Model(chain, format string, verbose bool, extraOpts map[string]an
 			model["isErc721"] = true
 			order = append(order, "isErc721")
 		}
+		if len(s.Notes) > 0 {
+			model["notes"] = s.Notes
+			order = append(order, "notes")
+		}
 		if verbose && s.Parts != 0 && s.Parts != None {
 			model["parts"] = s.Parts
 			order = append(order, "parts")
@@ -199,6 +204,8 @@ func (s *Name) Model(chain, format string, verbose bool, extraOpts map[string]an
 			order = append(order, "isErc20")
 			model["isErc721"] = s.IsErc721
 			order = append(order, "isErc721")
+			model["notes"] = s.Notes
+			order = append(order, "notes")
 		}
 	}
 	// EXISTING_CODE

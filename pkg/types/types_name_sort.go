@@ -23,6 +23,7 @@ const (
 	NameIsErc721   NameField = "isErc721"
 	NameIsPrefund  NameField = "isPrefund"
 	NameName       NameField = "name"
+	NameNotes      NameField = "notes"
 	NameSource     NameField = "source"
 	NameSymbol     NameField = "symbol"
 	NameTags       NameField = "tags"
@@ -30,7 +31,7 @@ const (
 
 // GetSortFieldsName returns a []string of valid sort fields for the type.
 func GetSortFieldsName() []string {
-	return []string{"address", "decimals", "deleted", "isContract", "isCustom", "isErc20", "isErc721", "isPrefund", "name", "source", "symbol", "tags"}
+	return []string{"address", "decimals", "deleted", "isContract", "isCustom", "isErc20", "isErc721", "isPrefund", "name", "notes", "source", "symbol", "tags"}
 }
 
 // NameBy returns a comparison function for sorting Name instances by the given field.
@@ -99,6 +100,13 @@ func NameBy(field NameField, order SortOrder) func(p1, p2 Name) bool {
 				return p1.Name < p2.Name
 			}
 			return p1.Name > p2.Name
+		}
+	case NameNotes: // string
+		return func(p1, p2 Name) bool {
+			if order == Ascending {
+				return p1.Notes < p2.Notes
+			}
+			return p1.Notes > p2.Notes
 		}
 	case NameSource: // string
 		return func(p1, p2 Name) bool {

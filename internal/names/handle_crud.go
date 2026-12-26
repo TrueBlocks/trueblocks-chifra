@@ -78,6 +78,7 @@ func handleCreate(chain string, data *crud.NameCrud) (name *types.Name, err erro
 		Symbol:   data.Symbol.Value,
 		Decimals: decimals,
 		Deleted:  false,
+		Notes:    data.Notes.Value,
 	}
 
 	return name, names.CreateName(names.DatabaseCustom, chain, name)
@@ -100,6 +101,7 @@ func handleUpdate(chain string, data *crud.NameCrud) (name *types.Name, err erro
 		Symbol:   data.Symbol.Value,
 		Decimals: decimals,
 		Deleted:  false,
+		Notes:    data.Notes.Value,
 	}
 
 	return name, names.UpdateName(names.DatabaseCustom, chain, name)

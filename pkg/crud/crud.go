@@ -50,6 +50,7 @@ type NameCrud struct {
 	IsCustom   CrudField
 	IsErc20    CrudField
 	IsErc721   CrudField
+	Notes      CrudField
 	IsPrefund  CrudField
 	Prefund    CrudField
 	Parts      CrudField
@@ -88,6 +89,7 @@ func NewNameCrud(requireName bool, r *http.Request) (*NameCrud, error) {
 		cd.IsContract.Value, cd.IsContract.Updated = r.PostForm.Get("iscontract"), r.PostForm.Has("iscontract")
 		cd.IsErc20.Value, cd.IsErc20.Updated = r.PostForm.Get("iserc20"), r.PostForm.Has("iserc20")
 		cd.IsErc721.Value, cd.IsErc721.Updated = r.PostForm.Get("iserc721"), r.PostForm.Has("iserc721")
+		cd.Notes.Value, cd.Notes.Updated = r.PostForm.Get("notes"), r.PostForm.Has("notes")
 		cd.IsPrefund.Value, cd.IsPrefund.Updated = r.PostForm.Get("isprefund"), r.PostForm.Has("isprefund")
 		cd.Prefund.Value, cd.Prefund.Updated = r.PostForm.Get("prefund"), r.PostForm.Has("prefund")
 		cd.Parts.Value, cd.Parts.Updated = r.PostForm.Get("parts"), r.PostForm.Has("parts")
@@ -103,6 +105,7 @@ func NewNameCrud(requireName bool, r *http.Request) (*NameCrud, error) {
 		cd.IsContract.Value, cd.IsContract.Updated = os.LookupEnv("TB_NAME_ISCONTRACT")
 		cd.IsErc20.Value, cd.IsErc20.Updated = os.LookupEnv("TB_NAME_ISERC20")
 		cd.IsErc721.Value, cd.IsErc721.Updated = os.LookupEnv("TB_NAME_ISERC721")
+		cd.Notes.Value, cd.Notes.Updated = os.LookupEnv("TB_NAME_NOTES")
 		cd.IsPrefund.Value, cd.IsPrefund.Updated = os.LookupEnv("TB_NAME_ISPREFUND")
 		cd.Prefund.Value, cd.Prefund.Updated = os.LookupEnv("TB_NAME_PREFUND")
 		cd.Parts.Value, cd.Parts.Updated = os.LookupEnv("TB_NAME_PARTS")
@@ -128,6 +131,7 @@ func CrudFromName(name types.Name) *NameCrud {
 	cd.IsContract.Value, cd.IsContract.Updated = fmt.Sprintf("%t", name.IsContract), true
 	cd.IsErc20.Value, cd.IsErc20.Updated = fmt.Sprintf("%t", name.IsErc20), true
 	cd.IsErc721.Value, cd.IsErc721.Updated = fmt.Sprintf("%t", name.IsErc721), true
+	cd.Notes.Value, cd.Notes.Updated = name.Notes, true
 	cd.IsPrefund.Value, cd.IsPrefund.Updated = fmt.Sprintf("%t", name.IsPrefund), true
 	cd.Prefund.Value, cd.Prefund.Updated = name.Prefund.String(), true
 	cd.Parts.Value, cd.Parts.Updated = "custom", true
@@ -147,6 +151,7 @@ func (cd *NameCrud) SetEnv() {
 	os.Setenv("TB_NAME_ISCUSTOM", cd.IsCustom.Value)
 	os.Setenv("TB_NAME_ISERC20", cd.IsErc20.Value)
 	os.Setenv("TB_NAME_ISERC721", cd.IsErc721.Value)
+	os.Setenv("TB_NAME_NOTES", cd.Notes.Value)
 	os.Setenv("TB_NAME_ISPREFUND", cd.IsPrefund.Value)
 	os.Setenv("TB_NAME_PREFUND", cd.Prefund.Value)
 	os.Setenv("TB_NAME_PARTS", "custom")
@@ -164,6 +169,7 @@ func (cd *NameCrud) Unsetenv() {
 	os.Unsetenv("TB_NAME_ISCUSTOM")
 	os.Unsetenv("TB_NAME_ISERC20")
 	os.Unsetenv("TB_NAME_ISERC721")
+	os.Unsetenv("TB_NAME_NOTES")
 	os.Unsetenv("TB_NAME_ISPREFUND")
 	os.Unsetenv("TB_NAME_PREFUND")
 	os.Unsetenv("TB_NAME_PARTS")
