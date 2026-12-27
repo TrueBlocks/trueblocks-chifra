@@ -9,4 +9,5 @@ var (
 	UncleRewardSender = HexToAddress("0x000000000000000000000000000000556e636c65") // The word "Uncle" in hex
 	WithdrawalSender  = HexToAddress("0x000000000000000000005769746864726177616C") // The word "Withdrawal" in hex
 	SkippedSender     = HexToAddress("0x00000000000000000000000000536B6970706564") // The word "Skipped" in hex
+	ClosingSender     = HexToAddress("0x00000000000000000000000000436c6f73696e67") // The word "Closing" in hex
 )

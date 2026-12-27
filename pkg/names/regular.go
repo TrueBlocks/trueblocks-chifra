@@ -89,6 +89,11 @@ func loadKnownBadresses(unused string, terms []string, parts types.Parts, ret *m
 			Name:    "WithdrawalSender",
 			Tags:    "75-Baddress",
 		},
+		{
+			Address: base.ClosingSender,
+			Name:    "ClosingSender",
+			Tags:    "75-Baddress",
+		},
 	}
 	for _, name := range knownBadAddresses {
 		if doSearch(&name, terms, parts) {

@@ -18,7 +18,7 @@ func (opts *GlobalOptions) OutputOpts() output.OutputOptions {
 		"testMode": opts.TestMode,
 	}
 	if opts.ShouldLoadNames(extraOpts["loadNames"] == true) {
-		parts := types.Custom | types.Prefund | types.Regular
+		parts := types.Custom | types.Prefund | types.Regular | types.Baddress
 		if opts.TestMode {
 			parts |= types.Testing
 		}
@@ -46,7 +46,7 @@ func (opts *GlobalOptions) OutputOptsWithExtra(extraOpts map[string]any) output.
 		extraOpts["ether"] = opts.Ether
 		extraOpts["testMode"] = opts.TestMode
 		if opts.ShouldLoadNames(extraOpts["loadNames"] == true) {
-			parts := types.Custom | types.Prefund | types.Regular
+			parts := types.Custom | types.Prefund | types.Regular | types.Baddress
 			if opts.TestMode {
 				parts |= types.Testing
 			}
