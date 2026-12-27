@@ -1,8 +1,10 @@
 package monitorsPkg
 
 import (
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/monitor"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/ranges"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/usage"
 )
@@ -14,15 +16,16 @@ func (opts *MonitorsOptions) HandleDecache(rCtx *output.RenderCtx) error {
 		return err
 	}
 
+	all := ranges.BlockRange{First: 0, Last: base.NOPOSN} // chifra monitors has no block range
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
 		doIt := true
 		for _, mon := range monitorArray {
-			if doIt && !opts.Globals.IsApiMode() && !usage.QueryUser(mon.GetRemoveWarning(), "Not decaching") {
+			if doIt && !opts.Globals.IsApiMode() && !usage.QueryUser(mon.GetRemoveWarning(all), "Not decaching") {
 				continue
 			}
 			doIt = false
 			showProgress := opts.Globals.ShowProgressNotTesting()
-			if result, err := mon.Decache(opts.Conn, showProgress); err != nil {
+			if result, err := mon.Decache(opts.Conn, all, showProgress); err != nil {
 				errorChan <- err
 				continue
 			} else {
