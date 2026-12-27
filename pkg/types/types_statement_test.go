@@ -324,3 +324,55 @@ func TestIsNullTransfer(t *testing.T) {
 		}
 	})
 }
+
+func TestModelHidesZeroFieldsInJsonOnly(t *testing.T) {
+	s := new(Statement)
+	s.AmountIn = *base.NewWei(10)
+	s.EndBal = *base.NewWei(10)
+
+	hidden := []string{"amountOut", "gasOut", "blobGasOut", "withdrawalIn", "correctBegBalIn",
+		"correctAmountOut", "begBalDiff", "endBalDiff", "correctingReasons"}
+	shown := []string{"amountIn", "endBalCalc", "begBal", "endBal", "totalIn", "totalOut", "amountNet", "reconciled", "prevBal"}
+
+	jsonModel := s.Model("mainnet", "json", false, map[string]any{})
+	csvModel := s.Model("mainnet", "csv", false, map[string]any{})
+	for _, k := range hidden {
+		if _, ok := jsonModel.Data[k]; ok {
+			t.Errorf("json: expected zero field %s to be hidden", k)
+		}
+		if _, ok := csvModel.Data[k]; !ok {
+			t.Errorf("csv: expected field %s to be kept", k)
+		}
+	}
+	for _, k := range shown {
+		if _, ok := jsonModel.Data[k]; !ok {
+			t.Errorf("json: expected field %s to be shown", k)
+		}
+	}
+
+	if len(jsonModel.Order) != len(csvModel.Order) {
+		t.Fatalf("expected the same field order in json and csv, got %d and %d fields", len(jsonModel.Order), len(csvModel.Order))
+	}
+	for i := range jsonModel.Order {
+		if jsonModel.Order[i] != csvModel.Order[i] {
+			t.Errorf("field order changed at %d: %s vs %s", i, jsonModel.Order[i], csvModel.Order[i])
+		}
+	}
+
+	ether := map[string]any{"ether": true}
+	jsonEth := s.Model("mainnet", "json", false, ether)
+	csvEth := s.Model("mainnet", "csv", false, ether)
+	for _, k := range []string{"amountOutEth", "gasOutEth", "blobGasOutEth", "begBalDiffEth", "endBalDiffEth"} {
+		if _, ok := jsonEth.Data[k]; ok {
+			t.Errorf("json --ether: expected zero field %s to be hidden", k)
+		}
+		if _, ok := csvEth.Data[k]; !ok {
+			t.Errorf("csv --ether: expected field %s to be kept", k)
+		}
+	}
+	for _, k := range []string{"amountInEth", "endBalCalcEth", "prevBalEth", "totalOutEth"} {
+		if _, ok := jsonEth.Data[k]; !ok {
+			t.Errorf("json --ether: expected field %s to be shown", k)
+		}
+	}
+}

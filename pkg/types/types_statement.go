@@ -179,13 +179,18 @@ func (s *Statement) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 	}
 
 	// EXISTING_CODE
-	// The blob value is always a column in text and csv; in json it appears only when non-zero.
-	if p.Format != "json" || !s.BlobGasOut.IsZero() {
-		model["blobGasOut"] = s.BlobGasOut.Text(10)
-	}
-	// Likewise the withdrawal value: always a column in text and csv; in json only when non-zero.
-	if p.Format != "json" || !s.WithdrawalIn.IsZero() {
-		model["withdrawalIn"] = s.WithdrawalIn.Text(10)
+	model["blobGasOut"] = s.BlobGasOut.Text(10)
+	model["withdrawalIn"] = s.WithdrawalIn.Text(10)
+	// Text and csv always keep every column so rows line up; json shows these only when non-zero.
+	if p.Format == "json" {
+		for _, f := range s.hiddenWhenZero() {
+			if f.value.IsZero() {
+				delete(model, f.key)
+			}
+		}
+		if model["correctingReasons"] == "" {
+			delete(model, "correctingReasons")
+		}
 	}
 	// EXISTING_CODE
 
@@ -226,9 +231,7 @@ func (s *Statement) CalcMap(p *ModelProps) map[string]any {
 		model["endBalDiffEth"] = s.EndBalDiff().ToFloatString(decimals)
 		model["endBalEth"] = s.EndBal.ToFloatString(decimals)
 		model["gasOutEth"] = s.GasOut.ToFloatString(decimals)
-		if p.Format != "json" || !s.BlobGasOut.IsZero() {
-			model["blobGasOutEth"] = s.BlobGasOut.ToFloatString(decimals)
-		}
+		model["blobGasOutEth"] = s.BlobGasOut.ToFloatString(decimals)
 		model["internalInEth"] = s.InternalIn.ToFloatString(decimals)
 		model["internalOutEth"] = s.InternalOut.ToFloatString(decimals)
 		model["minerBaseRewardInEth"] = s.MinerBaseRewardIn.ToFloatString(decimals)
@@ -236,14 +239,28 @@ func (s *Statement) CalcMap(p *ModelProps) map[string]any {
 		model["minerTxFeeInEth"] = s.MinerTxFeeIn.ToFloatString(decimals)
 		model["minerUncleRewardInEth"] = s.MinerUncleRewardIn.ToFloatString(decimals)
 		model["prefundInEth"] = s.PrefundIn.ToFloatString(decimals)
-		if p.Format != "json" || !s.WithdrawalIn.IsZero() {
-			model["withdrawalInEth"] = s.WithdrawalIn.ToFloatString(decimals)
-		}
+		model["withdrawalInEth"] = s.WithdrawalIn.ToFloatString(decimals)
 		model["prevBalEth"] = s.PrevBal.ToFloatString(decimals)
 		model["selfDestructInEth"] = s.SelfDestructIn.ToFloatString(decimals)
 		model["selfDestructOutEth"] = s.SelfDestructOut.ToFloatString(decimals)
 		model["totalInEth"] = s.TotalIn().ToFloatString(decimals)
 		model["totalOutEth"] = s.TotalOut().ToFloatString(decimals)
+	}
+
+	// Text and csv always keep every column so rows line up; json shows these
+	// (and their …Eth copies under --ether) only when non-zero.
+	if p.Format == "json" {
+		calcs := []hiddenField{
+			{"begBalDiff", s.BegBalDiff()},
+			{"endBalDiff", s.EndBalDiff()},
+			{"endBalCalc", s.EndBalCalc()},
+		}
+		for _, f := range append(s.hiddenWhenZero(), calcs...) {
+			if f.value.IsZero() {
+				delete(model, f.key)
+				delete(model, f.key+"Eth")
+			}
+		}
 	}
 	// EXISTING_CODE
 
@@ -956,6 +973,39 @@ func (s *Statement) Signature() string {
 
 func (s *Statement) ReconciliationType() string {
 	return "reconciliationType"
+}
+
+// hiddenField pairs an output key with the value that decides whether json shows it.
+type hiddenField struct {
+	key   string
+	value *base.Wei
+}
+
+// hiddenWhenZero lists the individual in and out fields, which json shows only when non-zero.
+// Removing a key from the output never changes the order of the keys that remain.
+func (s *Statement) hiddenWhenZero() []hiddenField {
+	return []hiddenField{
+		{"amountIn", &s.AmountIn},
+		{"internalIn", &s.InternalIn},
+		{"selfDestructIn", &s.SelfDestructIn},
+		{"minerBaseRewardIn", &s.MinerBaseRewardIn},
+		{"minerNephewRewardIn", &s.MinerNephewRewardIn},
+		{"minerTxFeeIn", &s.MinerTxFeeIn},
+		{"minerUncleRewardIn", &s.MinerUncleRewardIn},
+		{"correctBegBalIn", &s.CorrectBegBalIn},
+		{"correctAmountIn", &s.CorrectAmountIn},
+		{"correctEndBalIn", &s.CorrectEndBalIn},
+		{"prefundIn", &s.PrefundIn},
+		{"withdrawalIn", &s.WithdrawalIn},
+		{"amountOut", &s.AmountOut},
+		{"internalOut", &s.InternalOut},
+		{"correctBegBalOut", &s.CorrectBegBalOut},
+		{"correctAmountOut", &s.CorrectAmountOut},
+		{"correctEndBalOut", &s.CorrectEndBalOut},
+		{"selfDestructOut", &s.SelfDestructOut},
+		{"gasOut", &s.GasOut},
+		{"blobGasOut", &s.BlobGasOut},
+	}
 }
 
 // EXISTING_CODE
