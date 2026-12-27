@@ -67,18 +67,13 @@ func (r *Reconciler) case1FirstLast(key assetHolder, reason string, stmt *types.
 	running, found := r.Running[key]
 	if found && running.stmt.BlockNumber != trans.BlockNumber {
 		if running.amt.Cmp(&stmt.BegBal) != 0 {
-			logger.TestLog(true, "Discrepancy detected for", stmt.Asset, "at block", trans.BlockNumber,
-				"running:", running.amt.Text(10), "chain:", stmt.BegBal.Text(10))
+			r.noteGap(stmt.Asset, trans.BlockNumber, &running.amt, &stmt.BegBal)
 			running.amt = stmt.BegBal
 		}
 	}
 
 	stmt.PrevBal = stmt.BegBal
 	newEndBal := stmt.EndBalCalc()
-	r.Running[key] = runningBalance{
-		amt:  *newEndBal,
-		stmt: stmt,
-	}
 
 	reconciled := newEndBal.Cmp(&stmt.EndBal) == 0
 	if !reconciled && correct {
@@ -90,6 +85,14 @@ func (r *Reconciler) case1FirstLast(key assetHolder, reason string, stmt *types.
 			stmt.CorrectEndBalance()
 		}
 		reconciled = stmt.EndBalCalc().Cmp(&stmt.EndBal) == 0
+	}
+
+	// Recorded after any correction, as the other cases do, so it is what a later read of this
+	// statement from the cache restores (runningFromCache), and a gap reported at the asset's next
+	// block is a gap between blocks, not a leftover from inside this one.
+	r.Running[key] = runningBalance{
+		amt:  *stmt.EndBalCalc(),
+		stmt: stmt,
 	}
 
 	stmt.SpotPrice, stmt.PriceSource, _ = pricing.PriceUsd(r.Connection, stmt)
@@ -152,8 +155,7 @@ func (r *Reconciler) case3FirstMid(key assetHolder, reason string, stmt *types.S
 			stmt.BegBal = *b
 		}
 		if found && running.amt.Cmp(&stmt.BegBal) != 0 {
-			logger.TestLog(true, "Discrepancy detected for", stmt.Asset, "at block", trans.BlockNumber,
-				"running:", running.amt.Text(10), "chain:", stmt.BegBal.Text(10))
+			r.noteGap(stmt.Asset, trans.BlockNumber, &running.amt, &stmt.BegBal)
 			running.amt = stmt.BegBal
 		}
 	}

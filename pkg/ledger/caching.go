@@ -115,3 +115,26 @@ func (r *Reconciler) attachPointers(trans *types.Transaction, stmts []types.Stat
 		}
 	}
 }
+
+// -----------------------------------------------------------------
+// runningFromCache leaves behind what working the statements out fresh would have: for each
+// statement read from the cache, in order, its asset's running balance becomes the statement's
+// calculated ending balance, and points at the statement so a later transaction knows whether it
+// is still in the same block. Without this, the next fresh statement starts from a stale running
+// balance or none (#4200).
+func (r *Reconciler) runningFromCache(stmts []types.Statement) {
+	for i := range stmts {
+		stmt := &stmts[i]
+		key := newAssetHolderKey(stmt.Asset, stmt.AccountedFor)
+		// The same gap check a fresh statement makes on the first statement of a new block.
+		if running, found := r.Running[key]; found && running.stmt != nil && running.stmt.BlockNumber != stmt.BlockNumber {
+			if running.amt.Cmp(&stmt.BegBal) != 0 {
+				r.noteGap(stmt.Asset, stmt.BlockNumber, &running.amt, &stmt.BegBal)
+			}
+		}
+		r.Running[key] = runningBalance{
+			amt:  *stmt.EndBalCalc(),
+			stmt: stmt,
+		}
+	}
+}

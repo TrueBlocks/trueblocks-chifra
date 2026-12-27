@@ -34,6 +34,7 @@ type Reconciler struct {
 	Running        map[assetHolder]runningBalance
 	AssetMap       map[assetHolder]*types.Name
 	Names          map[base.Address]types.Name
+	lastReconNote  string
 }
 
 // -----------------------------------------------------------------

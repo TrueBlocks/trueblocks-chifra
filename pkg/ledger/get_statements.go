@@ -15,6 +15,7 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 	trans := node.Data()
 	if stmts, found := r.statementsFromCache(trans); found {
 		logger.TestLog(true, fmt.Sprintf("Found %d statements in cache for %s", len(stmts), trans.Hash.Hex()))
+		r.runningFromCache(stmts)
 		return stmts, nil
 	}
 
