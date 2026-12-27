@@ -34,8 +34,11 @@ func AsSliceOfMaps[T MappedType](apps []Appearance, reversed bool) ([]map[Appear
 	arrayOfMaps := make([]map[Appearance]*T, 0, len(apps))
 	curMap := make(map[Appearance]*T)
 	for i := 0; i < len(apps); i++ {
+		// A batch ends only between blocks: once it is full, it keeps going until its
+		// last block is finished, so it may hold a few more than AppMapSize. Statements
+		// are settled per block and must see every transaction of the block in one batch.
 		// TODO: Do we want this to be configurable? Maybe, maybe not
-		if len(curMap) == AppMapSize {
+		if i > 0 && len(curMap) >= AppMapSize && apps[i].BlockNumber != apps[i-1].BlockNumber {
 			arrayOfMaps = append(arrayOfMaps, curMap)
 			curMap = make(map[Appearance]*T)
 		}

@@ -164,3 +164,56 @@ func TestAsSliceOfMaps(t *testing.T) {
 		}
 	}
 }
+
+// TestAsSliceOfMapsNeverSplitsABlock checks that a batch ends only between blocks: a full
+// batch keeps going until its last block is finished (#4201).
+func TestAsSliceOfMapsNeverSplitsABlock(t *testing.T) {
+	defer func() { AppMapSize = 20 }()
+	AppMapSize = 2
+
+	// Blocks 1 (one tx), 2 (three txs), 3 (one tx), 4 (two txs).
+	apps := []Appearance{
+		{BlockNumber: 1, TransactionIndex: 0},
+		{BlockNumber: 2, TransactionIndex: 0},
+		{BlockNumber: 2, TransactionIndex: 1},
+		{BlockNumber: 2, TransactionIndex: 2},
+		{BlockNumber: 3, TransactionIndex: 0},
+		{BlockNumber: 4, TransactionIndex: 0},
+		{BlockNumber: 4, TransactionIndex: 1},
+	}
+
+	tests := []struct {
+		reversed bool
+		want     []int // batch sizes, in order
+	}{
+		{false, []int{4, 3}},   // [1, 2, 2, 2] [3, 4, 4]
+		{true, []int{2, 4, 1}}, // [4, 4] [3, 2, 2, 2] [1]
+	}
+
+	for _, tt := range tests {
+		appsCopy := make([]Appearance, len(apps))
+		copy(appsCopy, apps)
+		gotMaps, gotCount, err := AsSliceOfMaps[bool](appsCopy, tt.reversed)
+		if err != nil {
+			t.Fatalf("reversed=%v: unexpected error: %v", tt.reversed, err)
+		}
+		if gotCount != len(apps) {
+			t.Errorf("reversed=%v: got count %d, want %d", tt.reversed, gotCount, len(apps))
+		}
+		if len(gotMaps) != len(tt.want) {
+			t.Fatalf("reversed=%v: got %d batches, want %d", tt.reversed, len(gotMaps), len(tt.want))
+		}
+		seen := map[uint32]int{}
+		for i, m := range gotMaps {
+			if len(m) != tt.want[i] {
+				t.Errorf("reversed=%v: batch %d has %d appearances, want %d", tt.reversed, i, len(m), tt.want[i])
+			}
+			for app := range m {
+				if prev, ok := seen[app.BlockNumber]; ok && prev != i {
+					t.Errorf("reversed=%v: block %d split across batches %d and %d", tt.reversed, app.BlockNumber, prev, i)
+				}
+				seen[app.BlockNumber] = i
+			}
+		}
+	}
+}
