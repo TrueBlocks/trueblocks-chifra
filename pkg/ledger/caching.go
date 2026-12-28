@@ -126,10 +126,12 @@ func (r *Reconciler) runningFromCache(stmts []types.Statement) {
 	for i := range stmts {
 		stmt := &stmts[i]
 		key := newAssetHolderKey(stmt.Asset, stmt.AccountedFor)
-		// The same gap check a fresh statement makes on the first statement of a new block.
+		// The same gap check a fresh statement makes on the first statement of a new block, against
+		// the chain's balance at the start of the block (begBal plus any beginning-balance correction).
 		if running, found := r.Running[key]; found && running.stmt != nil && running.stmt.BlockNumber != stmt.BlockNumber {
-			if running.amt.Cmp(&stmt.BegBal) != 0 {
-				r.noteGap(stmt.Asset, stmt.BlockNumber, &running.amt, &stmt.BegBal)
+			chainStart := stmt.BegBalOnChain()
+			if running.amt.Cmp(chainStart) != 0 {
+				r.noteGap(stmt.Asset, stmt.BlockNumber, &running.amt, chainStart)
 			}
 		}
 		r.Running[key] = runningBalance{

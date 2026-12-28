@@ -44,6 +44,28 @@ func (r *Reconciler) trialBalance(reason string, stmt *types.Statement, node *ty
 }
 
 // -----------------------------------------------------------------
+// recordGap starts the first statement of a block where the asset's previous statement ended
+// (begBal = prevBal). Any difference from the chain's balance at the start of the block is money
+// that moved between blocks with no statement to explain it. It is recorded on this statement as a
+// beginning-balance correction (begBalIn if money arrived, begBalOut if it left) instead of
+// jumping to the chain's balance and leaving no trace (#4191).
+func (r *Reconciler) recordGap(stmt *types.Statement, blockNumber base.Blknum, prevBal, chainStart *base.Wei) {
+	stmt.BegBal = *prevBal
+	if prevBal.Cmp(chainStart) == 0 {
+		return
+	}
+	r.noteGap(stmt.Asset, blockNumber, prevBal, chainStart)
+	gap := new(base.Wei).Sub(chainStart, prevBal)
+	if gap.GreaterThan(base.ZeroWei) {
+		stmt.CorrectBegBalIn = *new(base.Wei).Add(&stmt.CorrectBegBalIn, gap)
+		stmt.CorrectingReasons += "begBalIn,"
+	} else {
+		stmt.CorrectBegBalOut = *new(base.Wei).Add(&stmt.CorrectBegBalOut, gap.Abs())
+		stmt.CorrectingReasons += "begBalOut,"
+	}
+}
+
+// -----------------------------------------------------------------
 func (r *Reconciler) case1FirstLast(key assetHolder, reason string, stmt *types.Statement, node *types.AppNode[types.Transaction], correct bool, balances map[balanceOptions]*base.Wei) (bool, error) {
 	trans := node.Data()
 	logger.TestLog(true, "XXX =============[ "+reason+" ]======================")
@@ -66,10 +88,8 @@ func (r *Reconciler) case1FirstLast(key assetHolder, reason string, stmt *types.
 
 	running, found := r.Running[key]
 	if found && running.stmt.BlockNumber != trans.BlockNumber {
-		if running.amt.Cmp(&stmt.BegBal) != 0 {
-			r.noteGap(stmt.Asset, trans.BlockNumber, &running.amt, &stmt.BegBal)
-			running.amt = stmt.BegBal
-		}
+		chainStart := stmt.BegBal
+		r.recordGap(stmt, trans.BlockNumber, &running.amt, &chainStart)
 	}
 
 	stmt.PrevBal = stmt.BegBal
@@ -154,9 +174,9 @@ func (r *Reconciler) case3FirstMid(key assetHolder, reason string, stmt *types.S
 		} else {
 			stmt.BegBal = *b
 		}
-		if found && running.amt.Cmp(&stmt.BegBal) != 0 {
-			r.noteGap(stmt.Asset, trans.BlockNumber, &running.amt, &stmt.BegBal)
-			running.amt = stmt.BegBal
+		if found {
+			chainStart := stmt.BegBal
+			r.recordGap(stmt, trans.BlockNumber, &running.amt, &chainStart)
 		}
 	}
 
