@@ -49,7 +49,7 @@ func (s *Statement) DebugStatement(node *AppNode[Transaction]) {
 	logger.TestLog(true, "priceSource:           ", s.SpotPrice.String(), "("+s.PriceSource+")")
 	reportL("---------------------------------------------------")
 	logger.TestLog(true, "Trial balance:")
-	report1("   prevBal:            ", &s.PrevBal)
+	report1("   prevBal:            ", s.PrevBal())
 	report2("   begBal:             ", &s.BegBal, s.EndBalDiff())
 	report1("   totalIn:            ", s.TotalIn())
 	report1("   totalOut:           ", s.TotalOut())

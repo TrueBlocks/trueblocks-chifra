@@ -52,7 +52,6 @@ type Statement struct {
 	MinerTxFeeIn        base.Wei        `json:"minerTxFeeIn,omitempty"`
 	MinerUncleRewardIn  base.Wei        `json:"minerUncleRewardIn,omitempty"`
 	PrefundIn           base.Wei        `json:"prefundIn,omitempty"`
-	PrevBal             base.Wei        `json:"prevBal,omitempty"`
 	PriceSource         string          `json:"priceSource"`
 	Recipient           base.Address    `json:"recipient"`
 	RecipientName       string          `json:"recipientName,omitempty"`
@@ -108,7 +107,7 @@ func (s *Statement) Model(chain, format string, verbose bool, extraOpts map[stri
 		"selfDestructIn", "minerBaseRewardIn", "minerNephewRewardIn",
 		"minerTxFeeIn", "minerUncleRewardIn", "prefundIn", "withdrawalIn", "totalOut", "amountOut", "internalOut",
 		"correctBegBalOut", "correctAmountOut", "correctEndBalOut", "selfDestructOut",
-		"gasOut", "blobGasOut", "prevBal", "begBalDiff", "endBalDiff", "endBalCalc", "correctingReasons",
+		"gasOut", "blobGasOut", "begBalDiff", "endBalDiff", "endBalCalc", "correctingReasons",
 	}
 
 	if extraOpts["ether"] == true {
@@ -118,7 +117,7 @@ func (s *Statement) Model(chain, format string, verbose bool, extraOpts map[stri
 			"minerUncleRewardInEth", "correctBegBalInEth", "correctAmountInEth", "correctEndBalInEth",
 			"prefundInEth", "withdrawalInEth", "totalOutEth", "amountOutEth", "internalOutEth", "correctBegBalOutEth",
 			"correctAmountOutEth", "correctEndBalOutEth", "selfDestructOutEth", "gasOutEth", "blobGasOutEth",
-			"begBalDiffEth", "endBalDiffEth", "endBalCalcEth", "prevBalEth"}...)
+			"begBalDiffEth", "endBalDiffEth", "endBalCalcEth"}...)
 	}
 	// EXISTING_CODE
 
@@ -164,7 +163,6 @@ func (s *Statement) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 		"minerTxFeeIn":        s.MinerTxFeeIn.Text(10),
 		"minerUncleRewardIn":  s.MinerUncleRewardIn.Text(10),
 		"prefundIn":           s.PrefundIn.Text(10),
-		"prevBal":             s.PrevBal.Text(10),
 		"priceSource":         s.PriceSource,
 		"recipient":           s.Recipient,
 		"selfDestructIn":      s.SelfDestructIn.Text(10),
@@ -240,7 +238,6 @@ func (s *Statement) CalcMap(p *ModelProps) map[string]any {
 		model["minerUncleRewardInEth"] = s.MinerUncleRewardIn.ToFloatString(decimals)
 		model["prefundInEth"] = s.PrefundIn.ToFloatString(decimals)
 		model["withdrawalInEth"] = s.WithdrawalIn.ToFloatString(decimals)
-		model["prevBalEth"] = s.PrevBal.ToFloatString(decimals)
 		model["selfDestructInEth"] = s.SelfDestructIn.ToFloatString(decimals)
 		model["selfDestructOutEth"] = s.SelfDestructOut.ToFloatString(decimals)
 		model["totalInEth"] = s.TotalIn().ToFloatString(decimals)
@@ -452,11 +449,6 @@ func (s *Statement) MarshalCache(writer io.Writer) (err error) {
 		return err
 	}
 
-	// PrevBal
-	if err = base.WriteValue(writer, &s.PrevBal); err != nil {
-		return err
-	}
-
 	// PriceSource
 	if err = base.WriteValue(writer, s.PriceSource); err != nil {
 		return err
@@ -649,9 +641,13 @@ func (s *Statement) UnmarshalCache(fileVersion uint64, reader io.Reader) (err er
 		return err
 	}
 
-	// PrevBal
-	if err = base.ReadValue(reader, &s.PrevBal, fileVersion); err != nil {
-		return err
+	// Used to be PrevBal, since removed
+	vPrevBal := version.NewVersion("6.9.3")
+	if fileVersion <= vPrevBal.Uint64() {
+		var val base.Wei
+		if err = base.ReadValue(reader, &val, fileVersion); err != nil {
+			return err
+		}
 	}
 
 	// PriceSource
@@ -760,7 +756,6 @@ type StatementCalcs struct {
 	MinerUncleRewardInEth  string   `json:"minerUncleRewardInEth,omitempty"`
 	PrefundInEth           string   `json:"prefundInEth,omitempty"`
 	WithdrawalInEth        string   `json:"withdrawalInEth,omitempty"`
-	PrevBalEth             string   `json:"prevBalEth,omitempty"`
 	SelfDestructInEth      string   `json:"selfDestructInEth,omitempty"`
 	SelfDestructOutEth     string   `json:"selfDestructOutEth,omitempty"`
 	TotalInEth             string   `json:"totalInEth,omitempty"`
@@ -870,10 +865,17 @@ func (s *Statement) BegBalDiff() *base.Wei {
 	if s.BlockNumber == 0 {
 		val = new(base.Wei).SetInt64(0)
 	} else {
-		val = new(base.Wei).Sub(&s.BegBal, &s.PrevBal)
+		val = new(base.Wei).Sub(&s.BegBal, s.PrevBal())
 	}
 
 	return val
+}
+
+// PrevBal is the previous statement's ending balance for the same asset. Every statement starts
+// where the previous one ended (begBal = prevBal), with any gap recorded as a beginning-balance
+// correction (#4191), so it always equals begBal. It is neither cached nor shown.
+func (s *Statement) PrevBal() *base.Wei {
+	return &s.BegBal
 }
 
 func (s *Statement) EndBalCalc() *base.Wei {

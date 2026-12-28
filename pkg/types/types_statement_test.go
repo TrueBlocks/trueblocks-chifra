@@ -42,7 +42,6 @@ func TestIsStableCoin(t *testing.T) {
 
 func TestReconciled(t *testing.T) {
 	stmt1 := new(Statement)
-	stmt1.PrevBal = *base.NewWei(1000)
 	stmt1.BegBal = *base.NewWei(1000)
 	stmt1.AmountIn = *base.NewWei(50)
 	stmt1.AmountOut = *base.NewWei(0)
@@ -52,7 +51,6 @@ func TestReconciled(t *testing.T) {
 	}
 
 	stmt2 := new(Statement)
-	stmt2.PrevBal = *base.NewWei(900)
 	stmt2.BegBal = *base.NewWei(1000)
 	stmt2.AmountIn = *base.NewWei(50)
 	stmt2.AmountOut = *base.NewWei(0)
@@ -143,7 +141,6 @@ func TestAmountNet(t *testing.T) {
 func TestBegBalDiff(t *testing.T) {
 	stmt := Statement{
 		BlockNumber: 0,
-		PrevBal:     *base.NewWei(90),  // e.g., 90
 		BegBal:      *base.NewWei(100), // e.g., 100
 	}
 	diff := stmt.BegBalDiff()
@@ -152,13 +149,11 @@ func TestBegBalDiff(t *testing.T) {
 		t.Errorf("BegBalDiff() with BlockNumber==0: expected %s, got %s", expected.Text(10), diff.Text(10))
 	}
 
-	// Case 2: BlockNumber != 0.
-	// Let PrevBal = 90 and BegBal = 100, then BegBalDiff should be 10.
+	// Case 2: BlockNumber != 0. prevBal always equals begBal (#4191), so the difference is zero.
 	stmt.BlockNumber = 1
-	stmt.PrevBal = *base.NewWei(90)
 	stmt.BegBal = *base.NewWei(100)
 	diff = stmt.BegBalDiff()
-	expected = base.NewWei(10)
+	expected = base.NewWei(0)
 	if diff.Cmp(expected) != 0 {
 		t.Errorf("BegBalDiff() with BlockNumber!=0: expected %s, got %s", expected.Text(10), diff.Text(10))
 	}
@@ -241,12 +236,11 @@ func TestArithmeticEdgeCasesLargeNumbers(t *testing.T) {
 		t.Errorf("AmountNet with huge values: expected %s, got %s", expectedAmountNet.Text(10), amountNet.Text(10))
 	}
 
-	// Test BegBalDiff: when BlockNumber != 0, it should be BegBal - PrevBal.
+	// Test BegBalDiff: prevBal always equals begBal (#4191), so it is zero even with huge values.
 	stmt.BlockNumber = 1
 	stmt.BegBal = *base.NewWei(2 * 1000000000000000000) // 2e18
-	stmt.PrevBal = *huge                                // 1e18
 	begBalDiff := stmt.BegBalDiff()
-	expectedBegBalDiff := huge // 1e18
+	expectedBegBalDiff := base.NewWei(0)
 	if begBalDiff.Cmp(expectedBegBalDiff) != 0 {
 		t.Errorf("BegBalDiff with huge values: expected %s, got %s", expectedBegBalDiff.Text(10), begBalDiff.Text(10))
 	}
@@ -332,7 +326,7 @@ func TestModelHidesZeroFieldsInJsonOnly(t *testing.T) {
 
 	hidden := []string{"amountOut", "gasOut", "blobGasOut", "withdrawalIn", "correctBegBalIn",
 		"correctAmountOut", "begBalDiff", "endBalDiff", "correctingReasons"}
-	shown := []string{"amountIn", "endBalCalc", "begBal", "endBal", "totalIn", "totalOut", "amountNet", "reconciled", "prevBal"}
+	shown := []string{"amountIn", "endBalCalc", "begBal", "endBal", "totalIn", "totalOut", "amountNet", "reconciled"}
 
 	jsonModel := s.Model("mainnet", "json", false, map[string]any{})
 	csvModel := s.Model("mainnet", "csv", false, map[string]any{})
@@ -370,9 +364,18 @@ func TestModelHidesZeroFieldsInJsonOnly(t *testing.T) {
 			t.Errorf("csv --ether: expected field %s to be kept", k)
 		}
 	}
-	for _, k := range []string{"amountInEth", "endBalCalcEth", "prevBalEth", "totalOutEth"} {
+	for _, k := range []string{"amountInEth", "endBalCalcEth", "totalOutEth"} {
 		if _, ok := jsonEth.Data[k]; !ok {
 			t.Errorf("json --ether: expected field %s to be shown", k)
+		}
+	}
+
+	// prevBal always equals begBal (#4191) and is never shown, in any format.
+	for _, m := range []Model{jsonModel, csvModel, jsonEth, csvEth} {
+		for _, k := range []string{"prevBal", "prevBalEth"} {
+			if _, ok := m.Data[k]; ok {
+				t.Errorf("expected %s never to be shown", k)
+			}
 		}
 	}
 }

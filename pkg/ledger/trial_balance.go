@@ -92,7 +92,6 @@ func (r *Reconciler) case1FirstLast(key assetHolder, reason string, stmt *types.
 		r.recordGap(stmt, trans.BlockNumber, &running.amt, &chainStart)
 	}
 
-	stmt.PrevBal = stmt.BegBal
 	newEndBal := stmt.EndBalCalc()
 
 	reconciled := newEndBal.Cmp(&stmt.EndBal) == 0
@@ -134,7 +133,6 @@ func (r *Reconciler) case2MidMid(key assetHolder, reason string, stmt *types.Sta
 
 	running := r.Running[key]
 	stmt.BegBal = running.amt
-	stmt.PrevBal = stmt.BegBal
 	newEndBal := stmt.EndBalCalc()
 	stmt.EndBal = *newEndBal
 	r.Running[key] = runningBalance{
@@ -180,7 +178,6 @@ func (r *Reconciler) case3FirstMid(key assetHolder, reason string, stmt *types.S
 		}
 	}
 
-	stmt.PrevBal = stmt.BegBal
 	newEndBal := stmt.EndBalCalc()
 	stmt.EndBal = *newEndBal
 	r.Running[key] = runningBalance{
@@ -208,7 +205,6 @@ func (r *Reconciler) case4MidLast(key assetHolder, reason string, stmt *types.St
 
 	running := r.Running[key]
 	stmt.BegBal = running.amt
-	stmt.PrevBal = stmt.BegBal
 	newEndBal := stmt.EndBalCalc()
 
 	var blockchainEndBal base.Wei
