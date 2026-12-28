@@ -138,5 +138,9 @@ func (r *Reconciler) runningFromCache(stmts []types.Statement) {
 			amt:  *stmt.EndBalCalc(),
 			stmt: stmt,
 		}
+		if stmt.IsEth() {
+			// a cached ETH statement ends at the chain's balance at the end of its block
+			r.ethEnd = &ethMark{block: stmt.BlockNumber, amt: stmt.EndBal}
+		}
 	}
 }

@@ -55,6 +55,9 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 		return stmts, nil
 	}
 
+	if node.IsFirstInBlock() || node.IsHead() {
+		r.prefetchEth(node)
+	}
 	logger.TestLog(true, "")
 	logger.TestLog(true, "------------------------------------")
 	logger.TestLog(true, fmt.Sprintf("~~~ Entering: %d.%d ~~~", trans.BlockNumber, trans.TransactionIndex))
@@ -157,6 +160,9 @@ func (r *Reconciler) holdStatements(node *types.AppNode[types.Transaction], pb *
 func (r *Reconciler) settleBlock(pb *pendingBlock) ([]types.Statement, error) {
 	logger.TestLog(true, "")
 	logger.TestLog(true, fmt.Sprintf("~~~ Settling block %d: %d statements in %d transactions ~~~", pb.blockNumber, len(pb.items), len(pb.nodes)))
+	if err := r.settleEth(pb); err != nil {
+		return nil, err
+	}
 
 	groups := make(map[assetHolder][]*pendingItem)
 	order := make([]assetHolder, 0)

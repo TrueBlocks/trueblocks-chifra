@@ -36,6 +36,8 @@ type Reconciler struct {
 	Names          map[base.Address]types.Name
 	lastReconNote  string
 	pending        *pendingBlock
+	ethEnd         *ethMark
+	ethBal         map[base.Blknum]*base.Wei
 }
 
 // -----------------------------------------------------------------

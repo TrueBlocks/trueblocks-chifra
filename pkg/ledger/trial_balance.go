@@ -1,6 +1,8 @@
 package ledger
 
 import (
+	"fmt"
+
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
@@ -37,7 +39,7 @@ func (r *Reconciler) settleGroup(key assetHolder, group []*pendingItem, balances
 		"claimed:", claimed.Text(10), "real:", realChange.Text(10))
 
 	if claimed.Cmp(realChange) != 0 && group[0].stmt.IsEth() {
-		if rebuilt, err := r.rebuildFromTraces(group); err != nil {
+		if rebuilt, err := r.rebuildFromTraces(group, realChange); err != nil {
 			return err
 		} else if rebuilt {
 			claimed = groupChange(group)
@@ -83,6 +85,9 @@ func (r *Reconciler) settleGroup(key assetHolder, group []*pendingItem, balances
 		amt:  *last.EndBalCalc(),
 		stmt: last,
 	}
+	if last.IsEth() {
+		r.ethEnd = &ethMark{block: bn, amt: *chainEnd}
+	}
 	return nil
 }
 
@@ -98,35 +103,55 @@ func groupChange(group []*pendingItem) *base.Wei {
 }
 
 // -----------------------------------------------------------------
-// rebuildFromTraces replaces each ETH statement in the group that came from the top level of its
-// transaction with one worked out from the transaction's traces, which also see ETH moved by
-// internal calls (refunds, for example). It reports whether anything was rebuilt.
-func (r *Reconciler) rebuildFromTraces(group []*pendingItem) (bool, error) {
+// rebuildFromTraces rebuilds the group's ETH statements that came from the top level of their
+// transactions from the transactions' traces, which also see ETH moved by internal calls (refunds,
+// for example). It goes one statement at a time, in order, and stops as soon as the group's claimed
+// change equals the real one. It reports whether anything was rebuilt. In a normal export
+// settleEth has already done this for the whole block; this covers the cases settleEth skips.
+func (r *Reconciler) rebuildFromTraces(group []*pendingItem, realChange *base.Wei) (bool, error) {
 	rebuilt := false
 	for _, it := range group {
 		if it.traced {
 			continue
 		}
-		trans := it.node.Data()
-		traces, _, err := r.Connection.GetTraces(rpc.TxTracesOf(trans, rpc.HideAttack))
+		stmt, _, ddos, err := r.traceStatement(it.node)
 		if err != nil {
-			logger.TestLog(true, "Error getting traces:", err)
-			return false, err
+			return rebuilt, err
 		}
-		xfr, err := trans.TracesToTransfer(traces, r.Opts.AccountFor)
-		if err != nil {
-			logger.TestLog(true, "Error converting traces to transfer:", err)
-			return false, err
-		}
-		stmt := xfr.ToStatement(trans, r.Opts.AsEther)
-		stmt.Decimals = 18
-		it.stmt = stmt
-		it.traced = true
-		it.ddos = len(traces) == 1 && types.IsDdosTrace(&traces[0])
+		it.stmt, it.traced, it.ddos = stmt, true, ddos
 		rebuilt = true
+		trans := it.node.Data()
 		logger.TestLog(true, "Rebuilt ETH statement from traces at", trans.BlockNumber, ".", trans.TransactionIndex)
+		if groupChange(group).Cmp(realChange) == 0 {
+			break
+		}
 	}
 	return rebuilt, nil
+}
+
+// -----------------------------------------------------------------
+// traceStatement works out a transaction's ETH statement from its traces. It also says whether
+// any ETH moved for the account (material) and whether the traces were an attack transaction's
+// placeholder (shanghai.csv).
+func (r *Reconciler) traceStatement(node *types.AppNode[types.Transaction]) (*types.Statement, bool, bool, error) {
+	trans := node.Data()
+	if countReads() {
+		logger.Info(fmt.Sprintf("ledger: trace fetch at %d.%d", trans.BlockNumber, trans.TransactionIndex))
+	}
+	traces, _, err := r.Connection.GetTraces(rpc.TxTracesOf(trans, rpc.HideAttack))
+	if err != nil {
+		logger.TestLog(true, "Error getting traces:", err)
+		return nil, false, false, err
+	}
+	xfr, err := trans.TracesToTransfer(traces, r.Opts.AccountFor)
+	if err != nil {
+		logger.TestLog(true, "Error converting traces to transfer:", err)
+		return nil, false, false, err
+	}
+	stmt := xfr.ToStatement(trans, r.Opts.AsEther)
+	stmt.Decimals = 18
+	ddos := len(traces) == 1 && types.IsDdosTrace(&traces[0])
+	return stmt, xfr.IsMaterial(), ddos, nil
 }
 
 // -----------------------------------------------------------------

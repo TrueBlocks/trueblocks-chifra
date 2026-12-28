@@ -31,7 +31,7 @@ func (r *Reconciler) getTransfersInternal(txs []*types.Transaction, fetchBalance
 				// Get balance for current block number if not already present
 				ahbKey := balanceOptions{Asset: key.Asset, Holder: key.Holder, BlockNumber: bn}
 				if _, exists := balances[ahbKey]; !exists {
-					balance, err := r.Connection.GetBalanceAtToken(key.Asset, key.Holder, bn)
+					balance, err := r.balanceAt(key.Asset, key.Holder, bn)
 					if err != nil {
 						return nil, nil, nil, err
 					}
@@ -43,7 +43,7 @@ func (r *Reconciler) getTransfersInternal(txs []*types.Transaction, fetchBalance
 					prevBn := bn - 1
 					prevAhbKey := balanceOptions{Asset: key.Asset, Holder: key.Holder, BlockNumber: prevBn}
 					if _, exists := balances[prevAhbKey]; !exists {
-						balance, err := r.Connection.GetBalanceAtToken(key.Asset, key.Holder, prevBn)
+						balance, err := r.balanceAt(key.Asset, key.Holder, prevBn)
 						if err != nil {
 							return nil, nil, nil, err
 						}
@@ -55,4 +55,16 @@ func (r *Reconciler) getTransfersInternal(txs []*types.Transaction, fetchBalance
 	}
 
 	return allEthTransfers, allTokenTransfers, balances, nil
+}
+
+// -----------------------------------------------------------------
+// balanceAt is a holder's balance of an asset at a block: the account's ETH balance from the
+// balances fetched for the batch if it is there (prefetchEth), otherwise asked of the node.
+func (r *Reconciler) balanceAt(asset, holder base.Address, bn base.Blknum) (*base.Wei, error) {
+	if asset == base.FAKE_ETH_ADDRESS && holder == r.Opts.AccountFor {
+		if bal, ok := r.ethBal[bn]; ok {
+			return bal, nil
+		}
+	}
+	return r.Connection.GetBalanceAtToken(asset, holder, bn)
 }
