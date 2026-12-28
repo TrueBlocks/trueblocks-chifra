@@ -35,6 +35,7 @@ type Reconciler struct {
 	AssetMap       map[assetHolder]*types.Name
 	Names          map[base.Address]types.Name
 	lastReconNote  string
+	pending        *pendingBlock
 }
 
 // -----------------------------------------------------------------

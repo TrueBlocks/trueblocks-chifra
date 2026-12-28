@@ -70,8 +70,6 @@ type Statement struct {
 	CorrectionId base.Value   `json:"correctionId"`
 	Holder       base.Address `json:"holder"`
 	StatementId  base.Value   `json:"statementId"`
-	BegSentinel  bool         `json:"-"`
-	EndSentinel  bool         `json:"-"`
 	Transaction  *Transaction `json:"-"`
 	Log          *Log         `json:"-"`
 	// EXISTING_CODE
