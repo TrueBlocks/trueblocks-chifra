@@ -103,7 +103,7 @@ func (bar *ProgressBar) Finish(newLine bool) time.Duration {
 var shownBar atomic.Pointer[ProgressBar]
 
 // RedrawProgress draws the progress bar on screen again, unchanged, if there is one.
-// Call it just after printing a log line while a bar may be showing.
+// toLog calls it after every log line that is not itself progress.
 func RedrawProgress() {
 	if bar := shownBar.Load(); bar != nil {
 		bar.draw()

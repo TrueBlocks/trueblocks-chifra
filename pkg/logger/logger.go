@@ -151,10 +151,15 @@ func GetLoggerWriter() io.Writer {
 }
 
 // toLog prints `a` to stderr with a label corresponding to the Severity level
-// prepended (e.g. <INFO>, <EROR>, etc.)
+// prepended (e.g. <INFO>, <EROR>, etc.). A line printed while a progress bar is showing
+// is followed at once by the bar, drawn again unchanged, so the bar stays on screen
+// between ticks instead of vanishing under the line until the next tick.
 func toLog(sev Severity, a ...interface{}) {
 	if loggerWriter == nil {
 		return
+	}
+	if sev != progress {
+		defer RedrawProgress()
 	}
 
 	if !decorationOff {
