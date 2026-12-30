@@ -67,7 +67,8 @@ Notes:
   - The accounting options do not support --first_record or --reversed. On chains other than mainnet, spot prices are reported as 1.00.
   - The --max_traces option is deprecated, there is no replacement.
   - The --relevant option is deprecated, there is no replacement.
-  - The --flow option is deprecated, there is no replacement.`
+  - The --flow option is deprecated, there is no replacement.
+  - The --accounting option is deprecated, use --statements instead.`
 
 func init() {
 	var capabilities caps.Capability // capabilities for chifra export
@@ -117,9 +118,10 @@ One of [ in | out | zero ]`)
 		_ = exportCmd.Flags().MarkHidden("max_traces")
 		_ = exportCmd.Flags().MarkHidden("accounting")
 	}
-	_ = exportCmd.Flags().MarkDeprecated("max_traces", "The --max_traces option has been deprecated.")
-	_ = exportCmd.Flags().MarkDeprecated("relevant", "The --relevant option has been deprecated.")
-	_ = exportCmd.Flags().MarkDeprecated("flow", "The --flow option has been deprecated.")
+	_ = exportCmd.Flags().MarkHidden("max_traces")
+	_ = exportCmd.Flags().MarkHidden("relevant")
+	_ = exportCmd.Flags().MarkHidden("flow")
+	_ = exportCmd.Flags().MarkHidden("accounting")
 	globals.InitGlobals("export", exportCmd, &exportPkg.GetOptions().Globals, capabilities)
 
 	exportCmd.SetUsageTemplate(UsageWithNotes(notesExport))

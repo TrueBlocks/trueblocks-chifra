@@ -86,7 +86,7 @@ One of [ from | to | reward ]`)
 	if !base.IsTestMode() {
 		_ = blocksCmd.Flags().MarkHidden("max_traces")
 	}
-	_ = blocksCmd.Flags().MarkDeprecated("max_traces", "The --max_traces option has been deprecated.")
+	_ = blocksCmd.Flags().MarkHidden("max_traces")
 	globals.InitGlobals("blocks", blocksCmd, &blocksPkg.GetOptions().Globals, capabilities)
 
 	blocksCmd.SetUsageTemplate(UsageWithNotes(notesBlocks))

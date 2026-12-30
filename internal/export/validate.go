@@ -73,13 +73,6 @@ func (opts *ExportOptions) validateExport() error {
 		return validate.Usage("The {0} option requires a license key. Please contact us in our discord.", "--neighbors")
 	}
 
-	if opts.Accounting {
-		logger.Warn("The --accounting option is deprecated. Please use --statements instead.")
-		if !opts.IsAccounting() {
-			opts.Statements = true
-		}
-	}
-
 	if which, tooMany := opts.tooMany(); tooMany {
 		return validate.Usage("Please choose only a single mode ({0}, etc.)", strings.Join(which, ", "))
 	}

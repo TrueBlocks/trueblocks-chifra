@@ -123,17 +123,13 @@ func AbisFinishParseInternal(w io.Writer, values url.Values) *AbisOptions {
 			}
 		}
 	}
-	opts.Conn = opts.Globals.FinishParseApi(w, values, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParseApi(w, values)
 	opts.ProxyFor, _ = opts.Conn.GetEnsAddress(opts.ProxyFor)
 	opts.ProxyForAddr = base.HexToAddress(opts.ProxyFor)
 
 	// EXISTING_CODE
 	// EXISTING_CODE
-	if !opts.Globals.Decache {
-		opts.Globals.Decache = opts.Clean // alias
-		opts.Clean = false
-	}
-	opts.Addrs, _ = opts.Conn.GetEnsAddresses(opts.Addrs)
+	opts.finishParse()
 
 	return opts
 }
@@ -142,7 +138,7 @@ func AbisFinishParseInternal(w io.Writer, values url.Values) *AbisOptions {
 func abisFinishParse(args []string) *AbisOptions {
 	defFmt := "txt"
 	opts := GetOptions()
-	opts.Conn = opts.Globals.FinishParse(args, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParse(args)
 	opts.ProxyFor, _ = opts.Conn.GetEnsAddress(opts.ProxyFor)
 	opts.ProxyForAddr = base.HexToAddress(opts.ProxyFor)
 
@@ -153,16 +149,25 @@ func abisFinishParse(args []string) *AbisOptions {
 		}
 	}
 	// EXISTING_CODE
+	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
+		opts.Globals.Format = defFmt
+	}
+	opts.finishParse()
+
+	return opts
+}
+
+// finishParse is the part of parsing the command line, the api and the sdk share. It runs once
+// each has read its own input: deprecated options move to their replacements, aliases fold into
+// their targets and names become addresses. Only then, with every option final, are the caches
+// chosen.
+func (opts *AbisOptions) finishParse() {
 	if !opts.Globals.Decache {
 		opts.Globals.Decache = opts.Clean // alias
 		opts.Clean = false
 	}
 	opts.Addrs, _ = opts.Conn.GetEnsAddresses(opts.Addrs)
-	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
-		opts.Globals.Format = defFmt
-	}
-
-	return opts
+	opts.Conn.EnableCaches(opts.getCaches())
 }
 
 func GetOptions() *AbisOptions {

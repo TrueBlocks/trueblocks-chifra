@@ -71,7 +71,7 @@ func init() {
 	if !base.IsTestMode() {
 		_ = tracesCmd.Flags().MarkHidden("max_traces")
 	}
-	_ = tracesCmd.Flags().MarkDeprecated("max_traces", "The --max_traces option has been deprecated.")
+	_ = tracesCmd.Flags().MarkHidden("max_traces")
 	globals.InitGlobals("traces", tracesCmd, &tracesPkg.GetOptions().Globals, capabilities)
 
 	tracesCmd.SetUsageTemplate(UsageWithNotes(notesTraces))

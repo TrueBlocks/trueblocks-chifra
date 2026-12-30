@@ -109,7 +109,7 @@ func StatusFinishParseInternal(w io.Writer, values url.Values) *StatusOptions {
 			}
 		}
 	}
-	opts.Conn = opts.Globals.FinishParseApi(w, values, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParseApi(w, values)
 
 	// EXISTING_CODE
 	opts.OrigModes = opts.Modes
@@ -122,10 +122,7 @@ func StatusFinishParseInternal(w io.Writer, values url.Values) *StatusOptions {
 	}
 	opts.ModeTypes = walk.CacheTypesFromStringSlice(opts.Modes)
 	// EXISTING_CODE
-	if !opts.Diagnose {
-		opts.Diagnose = opts.Healthcheck // alias
-		opts.Healthcheck = false
-	}
+	opts.finishParse()
 
 	return opts
 }
@@ -134,7 +131,7 @@ func StatusFinishParseInternal(w io.Writer, values url.Values) *StatusOptions {
 func statusFinishParse(args []string) *StatusOptions {
 	defFmt := "txt"
 	opts := GetOptions()
-	opts.Conn = opts.Globals.FinishParse(args, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParse(args)
 
 	// EXISTING_CODE
 	opts.Modes = append(opts.Modes, args...)
@@ -151,15 +148,24 @@ func statusFinishParse(args []string) *StatusOptions {
 		defFmt = "json"
 	}
 	// EXISTING_CODE
+	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
+		opts.Globals.Format = defFmt
+	}
+	opts.finishParse()
+
+	return opts
+}
+
+// finishParse is the part of parsing the command line, the api and the sdk share. It runs once
+// each has read its own input: deprecated options move to their replacements, aliases fold into
+// their targets and names become addresses. Only then, with every option final, are the caches
+// chosen.
+func (opts *StatusOptions) finishParse() {
 	if !opts.Diagnose {
 		opts.Diagnose = opts.Healthcheck // alias
 		opts.Healthcheck = false
 	}
-	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
-		opts.Globals.Format = defFmt
-	}
-
-	return opts
+	opts.Conn.EnableCaches(opts.getCaches())
 }
 
 func GetOptions() *StatusOptions {

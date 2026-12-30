@@ -97,11 +97,12 @@ func ExploreFinishParseInternal(w io.Writer, values url.Values) *ExploreOptions 
 			}
 		}
 	}
-	opts.Conn = opts.Globals.FinishParseApi(w, values, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParseApi(w, values)
 
 	// EXISTING_CODE
 	opts.Terms, _ = opts.Conn.GetEnsAddresses(opts.Terms)
 	// EXISTING_CODE
+	opts.finishParse()
 
 	return opts
 }
@@ -110,7 +111,7 @@ func ExploreFinishParseInternal(w io.Writer, values url.Values) *ExploreOptions 
 func exploreFinishParse(args []string) *ExploreOptions {
 	defFmt := "txt"
 	opts := GetOptions()
-	opts.Conn = opts.Globals.FinishParse(args, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParse(args)
 
 	// EXISTING_CODE
 	opts.Terms = append(opts.Terms, args...)
@@ -119,8 +120,17 @@ func exploreFinishParse(args []string) *ExploreOptions {
 	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
 		opts.Globals.Format = defFmt
 	}
+	opts.finishParse()
 
 	return opts
+}
+
+// finishParse is the part of parsing the command line, the api and the sdk share. It runs once
+// each has read its own input: deprecated options move to their replacements, aliases fold into
+// their targets and names become addresses. Only then, with every option final, are the caches
+// chosen.
+func (opts *ExploreOptions) finishParse() {
+	opts.Conn.EnableCaches(opts.getCaches())
 }
 
 func GetOptions() *ExploreOptions {

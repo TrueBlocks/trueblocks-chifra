@@ -17,7 +17,6 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tslib"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 	"github.com/spf13/cobra"
 )
 
@@ -142,7 +141,9 @@ func InitGlobals(whoAmI string, cmd *cobra.Command, opts *GlobalOptions, c caps.
 	SetDefaults(opts)
 }
 
-func (opts *GlobalOptions) FinishParseApi(w io.Writer, values url.Values, caches map[walk.CacheType]bool) *rpc.Connection {
+// FinishParseApi reads the global options of an api or sdk request, then connects. Which caches
+// are on is not decided here: the route decides it last, once every option is final.
+func (opts *GlobalOptions) FinishParseApi(w io.Writer, values url.Values) *rpc.Connection {
 	opts.Writer = w
 
 	for key, value := range values {
@@ -183,50 +184,36 @@ func (opts *GlobalOptions) FinishParseApi(w io.Writer, values url.Values, caches
 
 	if len(opts.Format) == 0 || opts.Format == "none" {
 		opts.Format = "json"
-		if len(opts.OutputFn) > 0 {
-			parts := strings.Split(opts.OutputFn, ".")
-			if len(parts) > 0 {
-				last := parts[len(parts)-1]
-				if last == "txt" || last == "csv" || last == "json" {
-					opts.Format = last
-				}
-			}
-		}
+		opts.formatFromOutput()
 	}
 
-	if len(opts.Chain) == 0 {
-		opts.Chain = config.GetSettings().DefaultChain
+	return opts.connect()
+}
+
+// FinishParse finishes the global options of a command line (cobra has already read them),
+// then connects. As with FinishParseApi, the route decides which caches are on afterwards.
+func (opts *GlobalOptions) FinishParse(args []string) *rpc.Connection {
+	_ = args
+	if len(opts.Format) == 0 || opts.Format == "none" {
+		opts.formatFromOutput()
 	}
 
-	if config.IsChainConfigured(opts.Chain) {
-		// The cache is on only when the user asks for it (--cache). Decoding (--articulate)
-		// does not turn it on: ABI files are written on their own and decoded results are
-		// not cached, so the store would only keep data the user did not ask to keep.
-		conn := rpc.NewConnection(opts.Chain, opts.Cache, caches)
-		publisher, _ := conn.GetEnsAddress(config.GetPublisher(""))
-		publisherAddr := base.HexToAddress(publisher)
-		if err := tslib.EstablishTimestamps(opts.Chain, publisherAddr); err != nil {
-			logger.Warn(err)
-		}
-		return conn
-	} else {
-		// the error will be reported by the validator
-		return rpc.TempConnection(opts.Chain)
+	return opts.connect()
+}
+
+// formatFromOutput takes the format from the --output file's extension, if it names one.
+func (opts *GlobalOptions) formatFromOutput() {
+	if len(opts.OutputFn) == 0 {
+		return
+	}
+	parts := strings.Split(opts.OutputFn, ".")
+	if last := parts[len(parts)-1]; last == "txt" || last == "csv" || last == "json" {
+		opts.Format = last
 	}
 }
 
-func (opts *GlobalOptions) FinishParse(args []string, caches map[walk.CacheType]bool) *rpc.Connection {
-	_ = args
-	if (len(opts.Format) == 0 || opts.Format == "none") && len(opts.OutputFn) > 0 {
-		parts := strings.Split(opts.OutputFn, ".")
-		if len(parts) > 0 {
-			last := parts[len(parts)-1]
-			if last == "txt" || last == "csv" || last == "json" {
-				opts.Format = last
-			}
-		}
-	}
-
+// connect is the part of parsing every path shares: the chain and the connection to it.
+func (opts *GlobalOptions) connect() *rpc.Connection {
 	if len(opts.Chain) == 0 {
 		opts.Chain = config.GetSettings().DefaultChain
 	}
@@ -235,7 +222,7 @@ func (opts *GlobalOptions) FinishParse(args []string, caches map[walk.CacheType]
 		// The cache is on only when the user asks for it (--cache). Decoding (--articulate)
 		// does not turn it on: ABI files are written on their own and decoded results are
 		// not cached, so the store would only keep data the user did not ask to keep.
-		conn := rpc.NewConnection(opts.Chain, opts.Cache, caches)
+		conn := rpc.NewConnection(opts.Chain, opts.Cache, nil)
 		publisher, _ := conn.GetEnsAddress(config.GetPublisher(""))
 		publisherAddr := base.HexToAddress(publisher)
 		if err := tslib.EstablishTimestamps(opts.Chain, publisherAddr); err != nil {

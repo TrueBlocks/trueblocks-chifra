@@ -130,11 +130,11 @@ func TransactionsFinishParseInternal(w io.Writer, values url.Values) *Transactio
 			}
 		}
 	}
-	opts.Conn = opts.Globals.FinishParseApi(w, values, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParseApi(w, values)
 
 	// EXISTING_CODE
 	// EXISTING_CODE
-	opts.Emitter, _ = opts.Conn.GetEnsAddresses(opts.Emitter)
+	opts.finishParse()
 
 	return opts
 }
@@ -143,17 +143,30 @@ func TransactionsFinishParseInternal(w io.Writer, values url.Values) *Transactio
 func transactionsFinishParse(args []string) *TransactionsOptions {
 	defFmt := "txt"
 	opts := GetOptions()
-	opts.Conn = opts.Globals.FinishParse(args, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParse(args)
 
 	// EXISTING_CODE
 	opts.Transactions = args
 	// EXISTING_CODE
-	opts.Emitter, _ = opts.Conn.GetEnsAddresses(opts.Emitter)
 	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
 		opts.Globals.Format = defFmt
 	}
+	opts.finishParse()
 
 	return opts
+}
+
+// finishParse is the part of parsing the command line, the api and the sdk share. It runs once
+// each has read its own input: deprecated options move to their replacements, aliases fold into
+// their targets and names become addresses. Only then, with every option final, are the caches
+// chosen.
+func (opts *TransactionsOptions) finishParse() {
+	if opts.MaxTraces != 250 {
+		logger.Warn("The --max_traces option is deprecated, there is no replacement.")
+	}
+
+	opts.Emitter, _ = opts.Conn.GetEnsAddresses(opts.Emitter)
+	opts.Conn.EnableCaches(opts.getCaches())
 }
 
 func GetOptions() *TransactionsOptions {

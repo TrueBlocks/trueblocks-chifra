@@ -85,6 +85,7 @@ Notes:
   - The --max_traces option is deprecated, there is no replacement.
   - The --relevant option is deprecated, there is no replacement.
   - The --flow option is deprecated, there is no replacement.
+  - The --accounting option is deprecated, use --statements instead.
 ```
 
 Data models produced by this tool:

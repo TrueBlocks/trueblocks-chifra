@@ -209,6 +209,18 @@ func (s *Store) Enabled() bool {
 	return s != nil && s.enabled
 }
 
+// SetEnabledKinds sets which kinds of items may be written. A command decides this last, once
+// every option is final, so the store is built before it knows (see rpc.Connection.EnableCaches).
+func (s *Store) SetEnabledKinds(kinds map[walk.CacheType]bool) {
+	if s == nil {
+		return
+	}
+	if kinds == nil {
+		kinds = make(map[walk.CacheType]bool)
+	}
+	s.enabledMap = kinds
+}
+
 // WriteToStore handles caching of any data type that implements the Locator interface. Precondition: Caller
 // must ensure caching is enabled and provide all conditions (e.g., isFinal, isWritable).
 func (s *Store) WriteToStore(data Locator, cacheType walk.CacheType, ts base.Timestamp, conditions ...bool) error {

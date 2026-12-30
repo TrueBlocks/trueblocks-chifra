@@ -77,7 +77,7 @@ One of [ from | to ]`)
 	if !base.IsTestMode() {
 		_ = transactionsCmd.Flags().MarkHidden("max_traces")
 	}
-	_ = transactionsCmd.Flags().MarkDeprecated("max_traces", "The --max_traces option has been deprecated.")
+	_ = transactionsCmd.Flags().MarkHidden("max_traces")
 	globals.InitGlobals("transactions", transactionsCmd, &transactionsPkg.GetOptions().Globals, capabilities)
 
 	transactionsCmd.SetUsageTemplate(UsageWithNotes(notesTransactions))

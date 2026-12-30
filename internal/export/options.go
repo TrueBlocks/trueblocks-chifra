@@ -113,7 +113,6 @@ func (opts *ExportOptions) testLog() {
 	logger.TestLog(opts.NoZero, "NoZero: ", opts.NoZero)
 	logger.TestLog(opts.FirstBlock != 0, "FirstBlock: ", opts.FirstBlock)
 	logger.TestLog(opts.LastBlock != base.NOPOSN && opts.LastBlock != 0, "LastBlock: ", opts.LastBlock)
-	logger.TestLog(opts.Accounting, "Accounting: ", opts.Accounting)
 	opts.Conn.TestLog()
 	opts.Globals.TestLog()
 }
@@ -243,7 +242,7 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 			}
 		}
 	}
-	opts.Conn = opts.Globals.FinishParseApi(w, values, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParseApi(w, values)
 
 	// EXISTING_CODE
 	if len(opts.Addrs) > 0 {
@@ -260,22 +259,7 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 		opts.Addrs = addrs
 	}
 	// EXISTING_CODE
-	for _, v := range opts.Topics { // alias
-		found := false
-		for _, t := range opts.Topic {
-			if t == v {
-				found = true
-				break
-			}
-		}
-		if !found {
-			opts.Topic = append(opts.Topic, v)
-		}
-	}
-	opts.Topics = nil
-	opts.Addrs, _ = opts.Conn.GetEnsAddresses(opts.Addrs)
-	opts.Emitter, _ = opts.Conn.GetEnsAddresses(opts.Emitter)
-	opts.Asset, _ = opts.Conn.GetEnsAddresses(opts.Asset)
+	opts.finishParse()
 
 	return opts
 }
@@ -284,7 +268,7 @@ func ExportFinishParseInternal(w io.Writer, values url.Values) *ExportOptions {
 func exportFinishParse(args []string) *ExportOptions {
 	defFmt := "txt"
 	opts := GetOptions()
-	opts.Conn = opts.Globals.FinishParse(args, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParse(args)
 
 	// EXISTING_CODE
 	for _, arg := range args {
@@ -297,6 +281,39 @@ func exportFinishParse(args []string) *ExportOptions {
 		}
 	}
 	// EXISTING_CODE
+	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
+		opts.Globals.Format = defFmt
+	}
+	opts.finishParse()
+
+	return opts
+}
+
+// finishParse is the part of parsing the command line, the api and the sdk share. It runs once
+// each has read its own input: deprecated options move to their replacements, aliases fold into
+// their targets and names become addresses. Only then, with every option final, are the caches
+// chosen.
+func (opts *ExportOptions) finishParse() {
+	if opts.MaxTraces != 250 {
+		logger.Warn("The --max_traces option is deprecated, there is no replacement.")
+	}
+
+	if opts.Relevant {
+		logger.Warn("The --relevant option is deprecated, there is no replacement.")
+	}
+
+	if opts.Flow != "" {
+		logger.Warn("The --flow option is deprecated, there is no replacement.")
+	}
+
+	if opts.Accounting {
+		logger.Warn("The --accounting option is deprecated, use --statements instead.")
+		if !opts.Statements {
+			opts.Statements = opts.Accounting
+		}
+		opts.Accounting = false
+	}
+
 	for _, v := range opts.Topics { // alias
 		found := false
 		for _, t := range opts.Topic {
@@ -313,11 +330,7 @@ func exportFinishParse(args []string) *ExportOptions {
 	opts.Addrs, _ = opts.Conn.GetEnsAddresses(opts.Addrs)
 	opts.Emitter, _ = opts.Conn.GetEnsAddresses(opts.Emitter)
 	opts.Asset, _ = opts.Conn.GetEnsAddresses(opts.Asset)
-	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
-		opts.Globals.Format = defFmt
-	}
-
-	return opts
+	opts.Conn.EnableCaches(opts.getCaches())
 }
 
 func GetOptions() *ExportOptions {

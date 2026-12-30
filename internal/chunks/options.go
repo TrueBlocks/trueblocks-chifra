@@ -189,13 +189,13 @@ func ChunksFinishParseInternal(w io.Writer, values url.Values) *ChunksOptions {
 			}
 		}
 	}
-	opts.Conn = opts.Globals.FinishParseApi(w, values, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParseApi(w, values)
 	opts.Publisher, _ = opts.Conn.GetEnsAddress(config.GetPublisher(opts.Publisher))
 	opts.PublisherAddr = base.HexToAddress(opts.Publisher)
 
 	// EXISTING_CODE
 	// EXISTING_CODE
-	opts.Belongs, _ = opts.Conn.GetEnsAddresses(opts.Belongs)
+	opts.finishParse()
 
 	return opts
 }
@@ -204,7 +204,7 @@ func ChunksFinishParseInternal(w io.Writer, values url.Values) *ChunksOptions {
 func chunksFinishParse(args []string) *ChunksOptions {
 	defFmt := "txt"
 	opts := GetOptions()
-	opts.Conn = opts.Globals.FinishParse(args, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParse(args)
 	opts.Publisher, _ = opts.Conn.GetEnsAddress(config.GetPublisher(opts.Publisher))
 	opts.PublisherAddr = base.HexToAddress(opts.Publisher)
 
@@ -238,12 +238,21 @@ func chunksFinishParse(args []string) *ChunksOptions {
 	}
 	defFmt = getDef(defFmt)
 	// EXISTING_CODE
-	opts.Belongs, _ = opts.Conn.GetEnsAddresses(opts.Belongs)
 	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
 		opts.Globals.Format = defFmt
 	}
+	opts.finishParse()
 
 	return opts
+}
+
+// finishParse is the part of parsing the command line, the api and the sdk share. It runs once
+// each has read its own input: deprecated options move to their replacements, aliases fold into
+// their targets and names become addresses. Only then, with every option final, are the caches
+// chosen.
+func (opts *ChunksOptions) finishParse() {
+	opts.Belongs, _ = opts.Conn.GetEnsAddresses(opts.Belongs)
+	opts.Conn.EnableCaches(opts.getCaches())
 }
 
 func GetOptions() *ChunksOptions {

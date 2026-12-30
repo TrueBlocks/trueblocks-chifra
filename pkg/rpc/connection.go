@@ -50,6 +50,15 @@ func newConnection(chain string, cacheEnabled bool, enabledMap map[walk.CacheTyp
 	return ret
 }
 
+// EnableCaches sets which kinds of items the connection may write to the cache. Each command
+// calls it at the end of parsing, once every option (global ones included) is final.
+func (conn *Connection) EnableCaches(caches map[walk.CacheType]bool) {
+	if conn == nil || conn.Store == nil {
+		return
+	}
+	conn.Store.SetEnabledKinds(caches)
+}
+
 // TestLog prints the enabledMap to the log. Note this routine gets called prior to full initialization, thus it takes the enabledMap
 func (conn *Connection) TestLog() {
 	//--to verbose for good testing conn.Store.TestLog()

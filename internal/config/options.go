@@ -83,10 +83,11 @@ func ConfigFinishParseInternal(w io.Writer, values url.Values) *ConfigOptions {
 			}
 		}
 	}
-	opts.Conn = opts.Globals.FinishParseApi(w, values, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParseApi(w, values)
 
 	// EXISTING_CODE
 	// EXISTING_CODE
+	opts.finishParse()
 
 	return opts
 }
@@ -95,7 +96,7 @@ func ConfigFinishParseInternal(w io.Writer, values url.Values) *ConfigOptions {
 func configFinishParse(args []string) *ConfigOptions {
 	defFmt := "txt"
 	opts := GetOptions()
-	opts.Conn = opts.Globals.FinishParse(args, opts.getCaches())
+	opts.Conn = opts.Globals.FinishParse(args)
 
 	// EXISTING_CODE
 	_ = defFmt // delint
@@ -113,8 +114,17 @@ func configFinishParse(args []string) *ConfigOptions {
 	if len(opts.Globals.Format) == 0 || opts.Globals.Format == "none" {
 		opts.Globals.Format = defFmt
 	}
+	opts.finishParse()
 
 	return opts
+}
+
+// finishParse is the part of parsing the command line, the api and the sdk share. It runs once
+// each has read its own input: deprecated options move to their replacements, aliases fold into
+// their targets and names become addresses. Only then, with every option final, are the caches
+// chosen.
+func (opts *ConfigOptions) finishParse() {
+	opts.Conn.EnableCaches(opts.getCaches())
 }
 
 func GetOptions() *ConfigOptions {
