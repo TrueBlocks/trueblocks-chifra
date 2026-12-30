@@ -1,6 +1,7 @@
 package types
 
 import (
+	"bytes"
 	"reflect"
 	"testing"
 
@@ -40,6 +41,53 @@ func TestBlockCache(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if !reflect.DeepEqual(expected, readBack) {
+		t.Fatalf("value mismatch: got %+v want %+v\n", readBack, expected)
+	}
+}
+
+// A block's withdrawals come back from the cache with the block's number and timestamp, though
+// the cache does not keep a copy of either per withdrawal; its rewards list comes back too (#4229).
+func TestBlockCacheWithdrawalsAndRewards(t *testing.T) {
+	w1 := Withdrawal{Address: base.HexToAddress("0x6193f68d97921f4765d72a3e6964fc990c59e0e5"), Amount: *base.NewWeiStr("4451500756000000000"), Index: 1, ValidatorIndex: 10, BlockNumber: 17034871, Timestamp: 1681338479}
+	w2 := Withdrawal{Address: base.HexToAddress("0x9d213de20afd12c56075137bcb68d0d386122a0c"), Amount: *base.NewWeiStr("4547643423000000000"), Index: 2, ValidatorIndex: 20, BlockNumber: 17034871, Timestamp: 1681338479}
+	expected := &LightBlock{
+		BlockNumber:  17034871,
+		Hash:         base.HexToHash("0x79990fd526c4751139a7a3afc7420cde1a1141b1920d2afd411858ecb4926a39"),
+		Miner:        base.HexToAddress("0xea674fdde714fd979de3edf0f56aa9716b898ec8"),
+		Timestamp:    1681338479,
+		Transactions: []string{},
+		Withdrawals:  []Withdrawal{w1, w2},
+		Rewards: []RewardItem{
+			{Address: base.HexToAddress("0xea674fdde714fd979de3edf0f56aa9716b898ec8"), Kind: RewardKindFee, Amount: *base.NewWei(12345)},
+		},
+	}
+
+	// The withdrawal's cache bytes do not depend on its block number or timestamp.
+	with, without := new(bytes.Buffer), new(bytes.Buffer)
+	bare := w1
+	bare.BlockNumber, bare.Timestamp = 0, 0
+	if err := w1.MarshalCache(with); err != nil {
+		t.Fatal(err)
+	}
+	if err := bare.MarshalCache(without); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(with.Bytes(), without.Bytes()) {
+		t.Fatal("a cached withdrawal still holds its block number or timestamp")
+	}
+
+	store, err := cache.NewStore(&cache.StoreOptions{Location: cache.MemoryCache})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(expected); err != nil {
+		t.Fatal(err)
+	}
+	readBack := &LightBlock{BlockNumber: expected.BlockNumber}
+	if err := store.ReadFromStore(readBack); err != nil {
+		t.Fatal(err)
+	}
 	if !reflect.DeepEqual(expected, readBack) {
 		t.Fatalf("value mismatch: got %+v want %+v\n", readBack, expected)
 	}
