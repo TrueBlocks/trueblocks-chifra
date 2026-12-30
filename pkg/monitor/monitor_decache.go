@@ -9,6 +9,8 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/abi"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/cache"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/cache/locations"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/decache"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/file"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
@@ -23,53 +25,126 @@ func IsFullRange(br ranges.BlockRange) bool {
 	return br.First == 0 && br.Last == base.NOPOSN
 }
 
-// Decache removes the address's cached items for its appearances in br. With the full
-// range it also removes the ABI file and the monitor; with a narrower range both stay.
-func (mon *Monitor) Decache(conn *rpc.Connection, br ranges.BlockRange, showProgress bool) (string, error) {
+// DecacheKinds are the kinds of cached item a decache of an address clears, in the order its
+// message lists them. Transactions hold their receipts and logs.
+var DecacheKinds = []walk.CacheType{
+	walk.Cache_Transactions,
+	walk.Cache_Traces,
+	walk.Cache_Withdrawals,
+	walk.Cache_Statements,
+	walk.Cache_Approvals,
+	walk.Cache_State,
+	walk.Cache_Tokens,
+}
+
+// kindNames is how a decache message names each kind.
+var kindNames = map[walk.CacheType]string{
+	walk.Cache_Transactions: "transactions",
+	walk.Cache_Traces:       "traces",
+	walk.Cache_Withdrawals:  "withdrawals",
+	walk.Cache_Statements:   "statements",
+	walk.Cache_Approvals:    "approvals",
+	walk.Cache_State:        "balances",
+	walk.Cache_Tokens:       "token balances",
+}
+
+// Decache removes the address's cached items of the given kinds whose block is in br. With no
+// kinds it removes every kind in DecacheKinds and, with the full range, the ABI file and the
+// monitor too; with kinds named, or a narrower range, both stay. The message counts the files
+// removed of each kind.
+func (mon *Monitor) Decache(conn *rpc.Connection, br ranges.BlockRange, kinds []walk.CacheType, showProgress bool) (string, error) {
+	all := len(kinds) == 0
+	if all {
+		kinds = DecacheKinds
+	}
+	asked := make(map[walk.CacheType]bool, len(kinds))
+	for _, k := range kinds {
+		asked[k] = true
+	}
+
 	filter := types.NewFilter(false, false, []string{}, br, ranges.RecordRange{First: 0, Last: base.NOPOS})
-	if apps, cnt, err := mon.ReadAndFilterAppearances(filter, true /* withCount */); err != nil {
+	apps, cnt, err := mon.ReadAndFilterAppearances(filter, true /* withCount */)
+	if err != nil {
 		return "", err
-	} else {
-		if cnt > 0 {
-			monitorCacheTypes := []walk.CacheType{
-				// walk.Cache_Statements, see  below
-				walk.Cache_Traces,
-				walk.Cache_Transactions,
-				walk.Cache_Receipts,
-				walk.Cache_Withdrawals,
+	}
+
+	counts := make(map[walk.CacheType]int, len(kinds))
+	for _, k := range DecacheKinds {
+		if !asked[k] {
+			continue
+		}
+		switch k {
+		case walk.Cache_Transactions, walk.Cache_Traces, walk.Cache_Withdrawals:
+			// These are found from the address's appearances.
+			if cnt == 0 {
+				continue
 			}
-			for _, cacheType := range monitorCacheTypes {
-				itemsToRemove, err := decache.LocationsFromAddressAndAppearances(mon.Address, apps, cacheType)
-				if err != nil {
-					return "", err
-				}
-
-				if msg, err := decache.Decache(conn, itemsToRemove, showProgress, cacheType); err != nil {
-					return "", err
-
-				} else {
-					logger.Progress(showProgress, msg)
-				}
+			locs, err := decache.LocationsFromAddressAndAppearances(mon.Address, apps, k)
+			if err != nil {
+				return "", err
+			}
+			if counts[k], err = removeLocations(conn, locs); err != nil {
+				return "", err
+			}
+		default:
+			// These carry the address at the front of their file names.
+			if counts[k], err = mon.removeByPrefix(k, br, len(apps), showProgress); err != nil {
+				return "", err
 			}
 		}
+	}
 
-		if err := mon.RemoveStatements(len(apps), br, showProgress); err != nil {
-			return "", err
+	parts := make([]string, 0, len(kinds))
+	for _, k := range DecacheKinds {
+		if asked[k] && counts[k] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", counts[k], kindNames[k]))
 		}
+	}
+	where := mon.Address.Hex()
+	if !IsFullRange(br) {
+		where += " in " + rangeText(br)
+	}
+	msg := ""
+	if len(parts) > 0 {
+		msg = fmt.Sprintf("Removed from the cache for %s: %s.", where, strings.Join(parts, ", "))
+	}
 
-		if !IsFullRange(br) {
-			mon.Close()
-			return fmt.Sprintf("Cache items for %s in %s were removed.", mon.Address.Hex(), rangeText(br)), nil
+	if !all || !IsFullRange(br) {
+		mon.Close()
+		if msg == "" {
+			msg = fmt.Sprintf("Nothing in the cache to remove for %s.", where)
 		}
+		return msg, nil
+	}
 
-		abiPath := abi.PathToAbisCache(conn.Chain, mon.Address.Hex())
-		if file.FileExists(abiPath) {
-			os.Remove(abiPath)
-			logger.Progress(showProgress, "Abi "+abiPath+" file removed.")
-		}
+	abiPath := abi.PathToAbisCache(conn.Chain, mon.Address.Hex())
+	if file.FileExists(abiPath) {
+		os.Remove(abiPath)
+		logger.Progress(showProgress, "Abi "+abiPath+" file removed.")
+	}
 
+	if msg == "" {
 		return mon.RemoveMonitor(), nil
 	}
+	return msg + " " + mon.RemoveMonitor(), nil
+}
+
+// removeLocations removes the cache files at locs that exist and returns how many it removed.
+func removeLocations(conn *rpc.Connection, locs []cache.Locator) (int, error) {
+	removed := 0
+	procFunc := func(info *locations.ItemInfo) bool {
+		_ = info
+		removed++
+		return true
+	}
+	skipFunc := func(info *locations.ItemInfo) bool {
+		_ = info
+		return true
+	}
+	if err := conn.Store.Decache(locs, procFunc, skipFunc); err != nil {
+		return removed, err
+	}
+	return removed, nil
 }
 
 func (mon *Monitor) RemoveMonitor() string {
@@ -97,10 +172,27 @@ func rangeText(br ranges.BlockRange) string {
 	return fmt.Sprintf("blocks %d to %s", br.First, last)
 }
 
-func (mon *Monitor) GetRemoveWarning(br ranges.BlockRange) string {
+// GetRemoveWarning asks before a decache. With kinds named it names them; note, if not empty,
+// is added in parentheses (e.g. that receipts are removed with their transactions).
+func (mon *Monitor) GetRemoveWarning(br ranges.BlockRange, kinds []walk.CacheType, note string) string {
 	addr := mon.Address.Hex()
+	if len(kinds) > 0 {
+		names := make([]string, 0, len(kinds))
+		for _, k := range DecacheKinds {
+			for _, kk := range kinds {
+				if k == kk {
+					names = append(names, kindNames[k])
+					break
+				}
+			}
+		}
+		addr = "the " + strings.Join(names, ", ") + " of " + addr
+	}
 	if !IsFullRange(br) {
 		addr += " in " + rangeText(br)
+	}
+	if note != "" {
+		addr += " (" + note + ")"
 	}
 	count := mon.Count()
 	var warning = strings.ReplaceAll("Are sure you want to decache {0}{1} (Yn)?", "{0}", addr)
@@ -110,71 +202,78 @@ func (mon *Monitor) GetRemoveWarning(br ranges.BlockRange) string {
 	return strings.ReplaceAll(warning, "{1}", "")
 }
 
-// RemoveStatements removes the address's statement cache files whose block is in br.
-func (mon *Monitor) RemoveStatements(l int, br ranges.BlockRange, showProgress bool) error {
+// removeByPrefix removes the address's cache files of kind ct whose block is in br and returns
+// how many it removed. These kinds name their files with the address first, so only the folder
+// for the address's first six hex digits is read. l, the number of appearances, sizes the bar.
+func (mon *Monitor) removeByPrefix(ct walk.CacheType, br ranges.BlockRange, l int, showProgress bool) (int, error) {
 	removedCount := 0
 
 	bar := logger.NewBar(logger.BarOptions{
-		Prefix:  "Removing statements cache files",
+		Prefix:  "Removing " + kindNames[ct] + " cache files",
 		Enabled: showProgress,
 		Type:    logger.Expanding,
 		Total:   int64(l), // Initial estimate based on appearances
 	})
 
-	// Use the hierarchical directory structure to optimize scanning
-	// Address f503017d... creates directories like statements/f5/03/01/
+	// Address f503017d... has its files in e.g. statements/f5/03/01/
 	addrHex := strings.ToLower(mon.Address.Hex()[2:]) // Remove 0x prefix
-	targetDirs := []string{
-		filepath.Join(walk.GetRootPathFromCacheType(mon.Chain, walk.Cache_Statements), addrHex[:2], addrHex[2:4], addrHex[4:6]),
+	targetDir := filepath.Join(walk.GetRootPathFromCacheType(mon.Chain, ct), addrHex[:2], addrHex[2:4], addrHex[4:6])
+	if !file.FolderExists(targetDir) {
+		bar.Finish(true)
+		return 0, nil
 	}
 
-	for _, targetDir := range targetDirs {
-		if !file.FolderExists(targetDir) {
-			continue
-		}
-
-		visitFunc := func(path string, vP any) (bool, error) {
-			_ = vP
-			// Since we're only walking directories that match our address prefix,
-			// we still need to check the filename starts with our address
-			filename := filepath.Base(path)
-			if strings.HasPrefix(filename, addrHex) && strings.HasSuffix(filename, ".bin") && statementInRange(filename, br) {
-				if err := os.Remove(path); err == nil {
-					removedCount++
-				}
-				// TODO: Clean empty folders here
+	visitFunc := func(path string, vP any) (bool, error) {
+		_ = vP
+		// The folder holds every address that shares the first six digits; check the name.
+		filename := filepath.Base(path)
+		if strings.HasPrefix(filename, addrHex) && strings.HasSuffix(filename, ".bin") && fileInRange(ct, filename, br) {
+			if err := os.Remove(path); err == nil {
+				removedCount++
 			}
-			bar.Tick()
-			return true, nil
 		}
-
-		err := walk.ForEveryFileInFolder(targetDir, visitFunc, nil)
-		if err != nil {
-			bar.Finish(true)
-			return err
-		}
+		bar.Tick()
+		return true, nil
 	}
 
+	if err := walk.ForEveryFileInFolder(targetDir, visitFunc, nil); err != nil {
+		bar.Finish(true)
+		return removedCount, err
+	}
 	bar.Finish(true)
-
-	// Log the actual number of files removed
-	logger.Progress(showProgress, fmt.Sprintf("%d statement files removed for %s", removedCount, mon.Address.Hex()))
-
-	return nil
+	logger.Progress(showProgress, fmt.Sprintf("%d %s files removed for %s", removedCount, kindNames[ct], mon.Address.Hex()))
+	return removedCount, nil
 }
 
-// statementInRange reports whether a statement cache file's block is in br. The file is
-// named <holder>-<asset>-<block>-<txid>.bin; a name that can't be read is kept unless
-// the range is full.
-func statementInRange(filename string, br ranges.BlockRange) bool {
+// blockPart says where the block number sits in each kind's file name (split on '-') and how
+// many parts the name has:
+//
+//	statements  <holder>-<asset>-<block>-<txid>
+//	approvals   <owner>-<token>-<spender>-<block>
+//	balances    <address>-<block>
+//	tokens      <holder>-<token>-<block>
+var blockPart = map[walk.CacheType]struct{ index, parts int }{
+	walk.Cache_Statements: {2, 4},
+	walk.Cache_Approvals:  {3, 4},
+	walk.Cache_State:      {1, 2},
+	walk.Cache_Tokens:     {2, 3},
+}
+
+// fileInRange reports whether a cache file's block is in br. A name that can't be read is kept
+// unless the range is full.
+func fileInRange(ct walk.CacheType, filename string, br ranges.BlockRange) bool {
 	if IsFullRange(br) {
 		return true
 	}
-	parts := strings.Split(strings.TrimSuffix(filename, ".bin"), "-")
-	if len(parts) != 4 {
+	bp, ok := blockPart[ct]
+	if !ok {
 		return false
 	}
-	bn, err := strconv.ParseUint(parts[2], 10, 64)
+	parts := strings.Split(strings.TrimSuffix(filename, ".bin"), "-")
+	if len(parts) != bp.parts {
+		return false
+	}
+	bn, err := strconv.ParseUint(parts[bp.index], 10, 64)
 	if err != nil {
 		return false
 	}

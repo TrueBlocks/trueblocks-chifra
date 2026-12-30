@@ -5,9 +5,10 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/ranges"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
-func TestStatementInRange(t *testing.T) {
+func TestFileInRange(t *testing.T) {
 	name := func(block string) string {
 		return "f503017d7baf7fbc0fff7492b751025c6a78179b-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-" + block + "-00092.bin"
 	}
@@ -29,8 +30,29 @@ func TestStatementInRange(t *testing.T) {
 		{"not-a-statement.bin", full, true},
 	}
 	for _, tt := range tests {
-		if got := statementInRange(tt.file, tt.br); got != tt.want {
-			t.Errorf("statementInRange(%s, %v) = %v, want %v", tt.file, tt.br, got, tt.want)
+		if got := fileInRange(walk.Cache_Statements, tt.file, tt.br); got != tt.want {
+			t.Errorf("fileInRange(statements, %s, %v) = %v, want %v", tt.file, tt.br, got, tt.want)
+		}
+	}
+	addr := "f503017d7baf7fbc0fff7492b751025c6a78179b"
+	tok := "6b175474e89094c44da98b954eedeac495271d0f"
+	others := []struct {
+		ct   walk.CacheType
+		file string
+		want bool
+	}{
+		{walk.Cache_State, addr + "-012704456.bin", true},
+		{walk.Cache_State, addr + "-012704455.bin", false},
+		{walk.Cache_Tokens, addr + "-" + tok + "-012705893.bin", true},
+		{walk.Cache_Tokens, addr + "-" + tok + "-012705894.bin", false},
+		{walk.Cache_Approvals, addr + "-" + tok + "-" + tok + "-012705000.bin", true},
+		{walk.Cache_Approvals, addr + "-" + tok + "-" + tok + "-012704000.bin", false},
+		{walk.Cache_State, addr + "-" + tok + "-012705000.bin", false}, // wrong shape
+		{walk.Cache_Transactions, addr + "-012705000.bin", false},          // not found by prefix
+	}
+	for _, tt := range others {
+		if got := fileInRange(tt.ct, tt.file, narrow); got != tt.want {
+			t.Errorf("fileInRange(%s, %s) = %v, want %v", tt.ct, tt.file, got, tt.want)
 		}
 	}
 	if !IsFullRange(full) || IsFullRange(narrow) || IsFullRange(open) {

@@ -10,16 +10,12 @@ import (
 func LocationsFromAddressAndAppearances(address base.Address, apps []types.Appearance, cT walk.CacheType) ([]cache.Locator, error) {
 	_ = address
 	locations := make([]cache.Locator, 0)
+	seen := make(map[base.Blknum]bool)
 	for _, app := range apps {
 		bn := base.Blknum(app.BlockNumber)
 		txid := base.Txnum(app.TransactionIndex)
 		switch cT {
 		case walk.Cache_Transactions:
-			locations = append(locations, &types.Transaction{
-				BlockNumber:      bn,
-				TransactionIndex: txid,
-			})
-		case walk.Cache_Receipts:
 			locations = append(locations, &types.Transaction{
 				BlockNumber:      bn,
 				TransactionIndex: txid,
@@ -30,11 +26,13 @@ func LocationsFromAddressAndAppearances(address base.Address, apps []types.Appea
 				TransactionIndex: txid,
 			})
 		case walk.Cache_Withdrawals:
-			locations = append(locations, &types.LightBlock{
-				BlockNumber: bn,
-			})
-		case walk.Cache_Statements:
-			// see caller
+			// One file per block, holding all of the block's withdrawals.
+			if !seen[bn] {
+				seen[bn] = true
+				locations = append(locations, &types.WithdrawalGroup{
+					BlockNumber: bn,
+				})
+			}
 		}
 	}
 

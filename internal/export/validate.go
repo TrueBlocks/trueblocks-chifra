@@ -54,6 +54,20 @@ func (opts *ExportOptions) validateExport() error {
 		opts.Neighbors = true
 	}
 
+	// --decache with a data option removes only the kind of item that option caches; these four
+	// cache nothing of their own.
+	if opts.Globals.Decache {
+		if opts.Neighbors {
+			return validate.Usage("{0} caches nothing of its own. Use {1} to remove the traces it reads.", "--neighbors", "--decache --traces")
+		}
+		if opts.Transfers || opts.Assets {
+			return validate.Usage("{0} caches nothing of its own, so there is nothing to decache.", "--transfers and --assets")
+		}
+		if opts.Appearances {
+			return validate.Usage("The appearances are the monitor. Use {0} with no data option to remove it.", "--decache")
+		}
+	}
+
 	key := config.GetKey("trueblocks").License
 	if opts.Neighbors && !strings.Contains(key, "+neighbors") {
 		return validate.Usage("The {0} option requires a license key. Please contact us in our discord.", "--neighbors")

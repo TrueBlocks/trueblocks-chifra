@@ -20,12 +20,12 @@ func (opts *MonitorsOptions) HandleDecache(rCtx *output.RenderCtx) error {
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
 		doIt := true
 		for _, mon := range monitorArray {
-			if doIt && !opts.Globals.IsApiMode() && !usage.QueryUser(mon.GetRemoveWarning(all), "Not decaching") {
+			if doIt && !opts.Globals.IsApiMode() && !usage.QueryUser(mon.GetRemoveWarning(all, nil, ""), "Not decaching") {
 				continue
 			}
 			doIt = false
 			showProgress := opts.Globals.ShowProgressNotTesting()
-			if result, err := mon.Decache(opts.Conn, all, showProgress); err != nil {
+			if result, err := mon.Decache(opts.Conn, all, nil /* every kind */, showProgress); err != nil {
 				errorChan <- err
 				continue
 			} else {
