@@ -2,6 +2,7 @@ package types
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
@@ -36,7 +37,10 @@ func (trans *Transaction) ToTransfer(holder base.Address) (*Transfer, error) {
 		}
 		gasPrice := new(base.Wei).SetUint64(uint64(trans.GasPrice))
 		gasOut := new(base.Wei).Mul(gasUsed, gasPrice)
-		xfr.AmountOut = trans.Value
+		// A failed transaction sends nothing; only its gas is spent.
+		if !trans.IsError {
+			xfr.AmountOut = trans.Value
+		}
 		xfr.GasOut = *gasOut
 
 		// The blob fee (blob transactions only, post Dencun) is paid by the sender like gas.
@@ -59,7 +63,8 @@ func (trans *Transaction) ToTransfer(holder base.Address) (*Transfer, error) {
 				xfr.MinerUncleRewardIn = trans.Rewards.Uncle
 			} else if trans.From == base.WithdrawalSender {
 				xfr.WithdrawalIn = trans.Value
-			} else {
+			} else if !trans.IsError {
+				// A failed transaction delivers nothing.
 				xfr.AmountIn = trans.Value
 			}
 		}
@@ -74,10 +79,12 @@ func (trans *Transaction) TracesToTransfer(traces []Trace, holder base.Address) 
 		return nil, err
 
 	} else {
+		failed := failedCalls(traces)
 		wasModified := false
 		for i, trace := range traces {
-			// skip over the first trace, we've already gotten its values from the transaction
-			if i > 0 {
+			// skip over the first trace, we've already gotten its values from the transaction; skip
+			// any call that failed or sits under one that failed, since none of its ETH moved
+			if i > 0 && !wasUndone(trace.TraceAddress, failed) {
 				if modified, err := trace.updateTransfer(xfr); err != nil {
 					return nil, err
 				} else {
@@ -88,6 +95,42 @@ func (trans *Transaction) TracesToTransfer(traces []Trace, holder base.Address) 
 		}
 		return xfr, nil
 	}
+}
+
+// ------------------------------------------------------------------------------------------
+// failedCalls returns the trace addresses of the calls that failed. When a call fails, every call
+// it made is undone with it, even though those traces carry no error of their own.
+func failedCalls(traces []Trace) map[string]bool {
+	failed := make(map[string]bool)
+	for _, t := range traces {
+		if len(t.Error) > 0 {
+			failed[traceKey(t.TraceAddress)] = true
+		}
+	}
+	return failed
+}
+
+// wasUndone is true if the call at addr failed or was made, at any depth, by a call that failed.
+func wasUndone(addr []uint64, failed map[string]bool) bool {
+	if len(failed) == 0 {
+		return false
+	}
+	for n := 0; n <= len(addr); n++ {
+		if failed[traceKey(addr[:n])] {
+			return true
+		}
+	}
+	return false
+}
+
+// traceKey turns a trace address such as [1 0 2] into a map key.
+func traceKey(addr []uint64) string {
+	var b strings.Builder
+	for _, v := range addr {
+		b.WriteString(strconv.FormatUint(v, 10))
+		b.WriteByte('.')
+	}
+	return b.String()
 }
 
 // ------------------------------------------------------------------------------------------
