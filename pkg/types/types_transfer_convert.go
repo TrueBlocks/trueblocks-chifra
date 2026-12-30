@@ -207,15 +207,24 @@ func (t *Trace) updateTransfer(xfr *Transfer) (bool, error) {
 }
 
 // ------------------------------------------------------------------------------------------
-func (s *Receipt) ToTranfers(holder base.Address, assetFilters []base.Address, appFilter *AppearanceFilter) ([]*Transfer, error) {
+// ToTranfers returns the holder's token transfers in the receipt's logs, in log order: every
+// Transfer, and every event in topics.BalanceTopics (such as WETH's Deposit and Withdrawal) that
+// passes its checks. isToken says whether a contract is a token; it is asked only about the
+// contracts of such events.
+func (s *Receipt) ToTranfers(holder base.Address, assetFilters []base.Address, appFilter *AppearanceFilter, isToken func(base.Address) bool) ([]*Transfer, error) {
 	xfrs := make([]*Transfer, 0, 20)
 
 	for _, log := range s.Logs {
 		if len(log.Topics) > 0 {
 			isTransfer := log.Topics[0] == topics.TransferTopic
+			in, isBalanceEvent := topics.BalanceTopics[log.Topics[0]]
 			isOfIterest := IsAssetOfInterest(log.Address, assetFilters)
 			passesFilter := appFilter.PassesLogFilter(&log, []base.Address{holder})
-			if isTransfer && isOfIterest && passesFilter {
+			if isBalanceEvent && isOfIterest && passesFilter {
+				if xfr := log.balanceEventToTransfer(holder, in, s.Logs, isToken); xfr != nil {
+					xfrs = append(xfrs, xfr)
+				}
+			} else if isTransfer && isOfIterest && passesFilter {
 				if xfr, err := log.toTransfer(holder); err != nil {
 					return nil, err
 
@@ -230,6 +239,63 @@ func (s *Receipt) ToTranfers(holder base.Address, assetFilters []base.Address, a
 	}
 
 	return xfrs, nil
+}
+
+// ------------------------------------------------------------------------------------------
+// balanceEventToTransfer turns an event from topics.BalanceTopics into a transfer for the holder,
+// or returns nil if the event does not count: it names someone else, it does not have the shape
+// (one indexed address and a 32-byte amount), the same contract logs a Transfer to or from 0x0
+// for the holder in this transaction (counting both would count it twice), or the contract is
+// not a token. in says whether the amount comes in to the named address or goes out of it.
+func (log *Log) balanceEventToTransfer(holder base.Address, in bool, logs []Log, isToken func(base.Address) bool) *Transfer {
+	if len(log.Topics) != 2 || len(strings.TrimPrefix(log.Data, "0x")) != 64 {
+		return nil
+	}
+	if base.HexToAddress(log.Topics[1].Hex()) != holder {
+		return nil
+	}
+	if mintsOrBurns(logs, log.Address, holder, in) {
+		return nil
+	}
+	if isToken != nil && !isToken(log.Address) {
+		return nil
+	}
+
+	amount := base.HexToWei(log.Data)
+	xfr := &Transfer{
+		Log:              log,
+		BlockNumber:      log.BlockNumber,
+		TransactionIndex: log.TransactionIndex,
+		LogIndex:         log.LogIndex,
+		Asset:            log.Address,
+		Holder:           holder,
+		Decimals:         18,
+	}
+	if in {
+		xfr.Sender, xfr.Recipient = log.Address, holder
+		xfr.AmountIn = *amount
+	} else {
+		xfr.Sender, xfr.Recipient = holder, log.Address
+		xfr.AmountOut = *amount
+	}
+	return xfr
+}
+
+// mintsOrBurns is true if, among logs, the contract at asset logs a Transfer from 0x0 to holder
+// (in) or from holder to 0x0 (out).
+func mintsOrBurns(logs []Log, asset, holder base.Address, in bool) bool {
+	for i := range logs {
+		l := &logs[i]
+		if l.Address != asset || len(l.Topics) != 3 || l.Topics[0] != topics.TransferTopic {
+			continue
+		}
+		from := base.HexToAddress(l.Topics[1].Hex())
+		to := base.HexToAddress(l.Topics[2].Hex())
+		if (in && from.IsZero() && to == holder) || (!in && from == holder && to.IsZero()) {
+			return true
+		}
+	}
+	return false
 }
 
 // ------------------------------------------------------------------------------------------

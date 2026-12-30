@@ -16,6 +16,26 @@ var EnsTransferTopic = base.HexToHash(
 
 var ApprovalFourbyte = string("0x095ea7b3")
 
+// DepositTopic is Deposit(address indexed dst, uint256 wad): ETH wrapped into WETH for dst.
+var DepositTopic = base.HexToHash(
+	"0xe1fffcc4923d04b559f4d29a8bfc6cda04eb5b0d3c460751c2402c5c5cc9109c",
+)
+
+// WithdrawalTopic is Withdrawal(address indexed src, uint256 wad): WETH unwrapped into ETH for src.
+var WithdrawalTopic = base.HexToHash(
+	"0x7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a95bf5081b65",
+)
+
+// BalanceTopics are events other than Transfer that move a token's balance for the one address
+// they name (topics[1]) by the amount in their data. The value says whether the amount comes in
+// (true) or goes out (false). This is a list of events, never of contracts: a log is counted
+// only if it has the event's shape, its contract is a token, and the same contract logs no
+// Transfer to or from 0x0 for that address in the transaction (which would count it twice).
+var BalanceTopics = map[base.Hash]bool{
+	DepositTopic:    true,
+	WithdrawalTopic: false,
+}
+
 var KnownTopics = map[base.Hash]bool{
 	TransferTopic: true,
 	ApprovalTopic: true,

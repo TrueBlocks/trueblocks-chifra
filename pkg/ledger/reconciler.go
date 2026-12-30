@@ -38,6 +38,7 @@ type Reconciler struct {
 	pending        *pendingBlock
 	ethEnd         *ethMark
 	ethBal         map[base.Blknum]*base.Wei
+	tokens         map[base.Address]bool
 }
 
 // -----------------------------------------------------------------
@@ -58,6 +59,7 @@ func NewReconciler(conn *rpc.Connection, opts *ReconcilerOptions) *Reconciler {
 		RemoveAirdrops: true,
 		Running:        make(map[assetHolder]runningBalance),
 		AssetMap:       make(map[assetHolder]*types.Name),
+		tokens:         make(map[base.Address]bool),
 	}
 	return r
 }

@@ -36,7 +36,7 @@ func (r *Reconciler) getUnreconciledTransfers(trans *types.Transaction) ([]*type
 	}
 
 	if trans.Receipt != nil {
-		if logXfrs, err := trans.Receipt.ToTranfers(r.Opts.AccountFor, r.Opts.AssetFilters, r.Opts.AppFilters); err != nil {
+		if logXfrs, err := trans.Receipt.ToTranfers(r.Opts.AccountFor, r.Opts.AssetFilters, r.Opts.AppFilters, r.isToken); err != nil {
 			return nil, nil, err
 		} else {
 			for _, logXfr := range logXfrs {
@@ -49,6 +49,18 @@ func (r *Reconciler) getUnreconciledTransfers(trans *types.Transaction) ([]*type
 	}
 
 	return ethTransfers, tokenTransfers, nil
+}
+
+// -----------------------------------------------------------------
+// isToken says whether the contract at addr is a token (it answers name, symbol or decimals).
+// Each contract is asked once per run. If the question cannot be answered, the answer is no.
+func (r *Reconciler) isToken(addr base.Address) bool {
+	if known, ok := r.tokens[addr]; ok {
+		return known
+	}
+	_, err := r.Connection.GetTokenState(addr, "latest")
+	r.tokens[addr] = err == nil
+	return r.tokens[addr]
 }
 
 // -----------------------------------------------------------------
