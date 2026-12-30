@@ -277,29 +277,24 @@ func (conn *Connection) GetTransactionRewardByTypeAndApp(rt base.Txnum, theApp *
 					blockReward = base.NewWei(0)
 				}
 			case types.UncleReward:
+				// An uncle up to six blocks back pays its miner (uncle + 8 - block) / 8 of the block
+				// reward (a depth-6 uncle in block 1002650 paid 1.25 ETH). An address may have mined
+				// more than one of the block's uncles, so their rewards add up.
 				for _, uncle := range uncles {
 					if uncle.Miner == theApp.Address {
 						sender = base.UncleRewardSender
-						if bn < uncle.BlockNumber+6 {
-							diff := (uncle.BlockNumber + 8 - bn) // positive since +6 < bn
-							uncleReward = new(base.Wei).Mul(blockReward, base.NewWei(int64(diff)))
-							uncleReward = new(base.Wei).Div(uncleReward, base.NewWei(8))
+						if bn <= uncle.BlockNumber+6 {
+							diff := (uncle.BlockNumber + 8 - bn) // at least 2, since bn <= uncle + 6
+							reward := new(base.Wei).Mul(blockReward, base.NewWei(int64(diff)))
+							reward = new(base.Wei).Div(reward, base.NewWei(8))
+							uncleReward = new(base.Wei).Add(uncleReward, reward)
 						}
 					}
 				}
-				if block.Miner == theApp.Address {
-					sender = base.BlockRewardSender // if it's both, it's the block reward
-					// The uncle miner may also have been the miner of the block
-					if minerTx, err := conn.GetTransactionRewardByTypeAndApp(types.BlockReward, theApp); err != nil {
-						return nil, err
-					} else {
-						blockReward = &minerTx.Rewards.Block
-						nephewReward = &minerTx.Rewards.Nephew
-						feeReward = &minerTx.Rewards.TxFee
-					}
-				} else {
-					blockReward = base.NewWei(0)
-				}
+				// The uncle appearance carries only the uncle reward. If the address also mined the
+				// block, its block appearance carries the block, nephew and fee rewards; counting them
+				// here too would count them twice (#4222).
+				blockReward = base.NewWei(0)
 			case types.NephewReward:
 				fallthrough
 			case types.TxFeeReward:

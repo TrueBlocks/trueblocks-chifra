@@ -666,6 +666,11 @@ func (s *Transaction) FinishUnmarshal(fileVersion uint64) error {
 	if (s.TransactionIndex == BlockReward || s.TransactionIndex == UncleReward) && !(fileVersion > vRewardFee.Uint64()) {
 		return cache.ErrIncompatibleVersion
 	}
+	// An uncle reward transaction carries only the uncle reward. One that also carries the block,
+	// nephew or fee reward was written before #4222 and counts them twice.
+	if s.TransactionIndex == UncleReward && s.Rewards != nil && !(s.Rewards.Block.IsZero() && s.Rewards.Nephew.IsZero() && s.Rewards.TxFee.IsZero()) {
+		return cache.ErrIncompatibleVersion
+	}
 	// EXISTING_CODE
 	return nil
 }

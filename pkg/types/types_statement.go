@@ -317,6 +317,16 @@ func (s *StatementGroup) FinishUnmarshal(fileVersion uint64) error {
 	if (s.TransactionIndex == BlockReward || s.TransactionIndex == UncleReward) && !(fileVersion > vRewardFee.Uint64()) {
 		return cache.ErrIncompatibleVersion
 	}
+	// Statements for an uncle reward carry only the uncle reward. Ones that also carry the block,
+	// nephew or fee reward were written before #4222 and count them twice.
+	if s.TransactionIndex == UncleReward {
+		for i := range s.Statements {
+			st := &s.Statements[i]
+			if !(st.MinerBaseRewardIn.IsZero() && st.MinerNephewRewardIn.IsZero() && st.MinerTxFeeIn.IsZero()) {
+				return cache.ErrIncompatibleVersion
+			}
+		}
+	}
 	// EXISTING_CODE
 	return nil
 }
