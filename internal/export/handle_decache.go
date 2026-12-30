@@ -43,7 +43,7 @@ func (opts *ExportOptions) HandleDecache(rCtx *output.RenderCtx, monitorArray []
 // decacheKinds turns the data options into the kinds of cached item to remove: each option the kind
 // it caches. None means every kind. Receipts and logs are cached inside their transactions, so
 // --receipts and --logs remove the transactions; note says so for the question asked first.
-// (--neighbors, --transfers, --assets and --appearances are refused in validateExport.)
+// (--neighbors, --transfers, --assets, --withdrawals and --appearances are refused in validateExport.)
 func (opts *ExportOptions) decacheKinds() ([]walk.CacheType, string) {
 	kinds := make([]walk.CacheType, 0)
 	note := ""
@@ -53,9 +53,6 @@ func (opts *ExportOptions) decacheKinds() ([]walk.CacheType, string) {
 	}
 	if opts.Traces {
 		kinds = append(kinds, walk.Cache_Traces)
-	}
-	if opts.Withdrawals {
-		kinds = append(kinds, walk.Cache_Withdrawals)
 	}
 	if opts.Statements {
 		kinds = append(kinds, walk.Cache_Statements)

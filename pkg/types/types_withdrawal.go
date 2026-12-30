@@ -11,10 +11,7 @@ package types
 // EXISTING_CODE
 import (
 	"encoding/json"
-	"fmt"
 	"io"
-	"path/filepath"
-	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 )
@@ -87,7 +84,7 @@ func (s *Withdrawal) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 	model := map[string]any{
 		// EXISTING_CODE
 		"address":        s.Address,
-		"amount":         s.Amount.String(),
+		"amount":         new(base.Wei).Quo(&s.Amount, base.NewWei(1000000000)).String(), // kept in wei, shown in gwei
 		"blockNumber":    s.BlockNumber,
 		"index":          s.Index,
 		"timestamp":      s.Timestamp,
@@ -123,42 +120,6 @@ func (s *Withdrawal) Date() string {
 	return base.FormattedDate(s.Timestamp)
 }
 
-func (s *WithdrawalGroup) CacheLocations() (string, string, string) {
-	paddedId := fmt.Sprintf("%09d", s.BlockNumber)
-	parts := make([]string, 3)
-	parts[0] = paddedId[:2]
-	parts[1] = paddedId[2:4]
-	parts[2] = paddedId[4:6]
-	subFolder := strings.ToLower("Withdrawal") + "s"
-	directory := filepath.Join(subFolder, filepath.Join(parts...))
-	return directory, paddedId, "bin"
-}
-
-type WithdrawalGroup struct {
-	BlockNumber      base.Blknum
-	TransactionIndex base.Txnum
-	Withdrawals      []Withdrawal
-}
-
-func (s *WithdrawalGroup) MarshalCache(writer io.Writer) (err error) {
-	return base.WriteValue(writer, s.Withdrawals)
-}
-
-func (s *WithdrawalGroup) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error) {
-	if err = base.ReadValue(reader, &s.Withdrawals, fileVersion); err != nil {
-		return err
-	}
-	return s.FinishUnmarshal(fileVersion)
-}
-
-// FinishUnmarshal is used by the cache. It may be unused depending on auto-code-gen
-func (s *WithdrawalGroup) FinishUnmarshal(fileVersion uint64) error {
-	_ = fileVersion
-	// EXISTING_CODE
-	// EXISTING_CODE
-	return nil
-}
-
 func (s *Withdrawal) MarshalCache(writer io.Writer) (err error) {
 	// Address
 	if err = base.WriteValue(writer, s.Address); err != nil {
@@ -170,18 +131,8 @@ func (s *Withdrawal) MarshalCache(writer io.Writer) (err error) {
 		return err
 	}
 
-	// BlockNumber
-	if err = base.WriteValue(writer, s.BlockNumber); err != nil {
-		return err
-	}
-
 	// Index
 	if err = base.WriteValue(writer, s.Index); err != nil {
-		return err
-	}
-
-	// Timestamp
-	if err = base.WriteValue(writer, s.Timestamp); err != nil {
 		return err
 	}
 
@@ -208,18 +159,8 @@ func (s *Withdrawal) UnmarshalCache(fileVersion uint64, reader io.Reader) (err e
 		return err
 	}
 
-	// BlockNumber
-	if err = base.ReadValue(reader, &s.BlockNumber, fileVersion); err != nil {
-		return err
-	}
-
 	// Index
 	if err = base.ReadValue(reader, &s.Index, fileVersion); err != nil {
-		return err
-	}
-
-	// Timestamp
-	if err = base.ReadValue(reader, &s.Timestamp, fileVersion); err != nil {
 		return err
 	}
 

@@ -30,7 +30,6 @@ func IsFullRange(br ranges.BlockRange) bool {
 var DecacheKinds = []walk.CacheType{
 	walk.Cache_Transactions,
 	walk.Cache_Traces,
-	walk.Cache_Withdrawals,
 	walk.Cache_Statements,
 	walk.Cache_Approvals,
 	walk.Cache_State,
@@ -41,7 +40,6 @@ var DecacheKinds = []walk.CacheType{
 var kindNames = map[walk.CacheType]string{
 	walk.Cache_Transactions: "transactions",
 	walk.Cache_Traces:       "traces",
-	walk.Cache_Withdrawals:  "withdrawals",
 	walk.Cache_Statements:   "statements",
 	walk.Cache_Approvals:    "approvals",
 	walk.Cache_State:        "balances",
@@ -54,7 +52,6 @@ var kindNames = map[walk.CacheType]string{
 var fileNames = map[walk.CacheType]string{
 	walk.Cache_Transactions: "transaction",
 	walk.Cache_Traces:       "trace",
-	walk.Cache_Withdrawals:  "withdrawal",
 	walk.Cache_Statements:   "statement",
 	walk.Cache_Approvals:    "approval",
 	walk.Cache_State:        "balance",
@@ -95,7 +92,7 @@ func (mon *Monitor) Decache(conn *rpc.Connection, br ranges.BlockRange, kinds []
 			continue
 		}
 		switch k {
-		case walk.Cache_Transactions, walk.Cache_Traces, walk.Cache_Withdrawals:
+		case walk.Cache_Transactions, walk.Cache_Traces:
 			// These are found from the address's appearances.
 			if cnt == 0 {
 				continue

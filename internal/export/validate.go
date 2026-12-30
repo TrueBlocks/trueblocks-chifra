@@ -54,9 +54,12 @@ func (opts *ExportOptions) validateExport() error {
 		opts.Neighbors = true
 	}
 
-	// --decache with a data option removes only the kind of item that option caches; these four
-	// cache nothing of their own.
+	// --decache with a data option removes only the kind of item that option caches; these five
+	// cache nothing of their own (withdrawals are kept in their block's cache file).
 	if opts.Globals.Decache {
+		if opts.Withdrawals {
+			return validate.Usage("{0} caches nothing of its own, so there is nothing to decache.", "--withdrawals")
+		}
 		if opts.Neighbors {
 			return validate.Usage("{0} caches nothing of its own. Use {1} to remove the traces it reads.", "--neighbors", "--decache --traces")
 		}

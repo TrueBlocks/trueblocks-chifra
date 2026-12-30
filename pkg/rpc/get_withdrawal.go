@@ -7,7 +7,6 @@ package rpc
 import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
 // GetMinerAndWithdrawals returns the miner and withdrawals for a block
@@ -27,38 +26,16 @@ func (conn *Connection) GetMinerAndWithdrawals(bn base.Blknum) ([]types.Withdraw
 	}
 }
 
-// GetWithdrawalsByNumber returns all withdrawals in a block
+// GetWithdrawalsByNumber returns all withdrawals in a block. They come with the block's header
+// (and are kept in its cache file); there is no separate withdrawals cache.
 func (conn *Connection) GetWithdrawalsByNumber(bn base.Blknum) ([]types.Withdrawal, error) {
 	if bn < base.KnownBlock(conn.Chain, base.Shanghai) {
 		return []types.Withdrawal{}, nil
 	}
 
-	withdrawalGroup := &types.WithdrawalGroup{
-		BlockNumber:      bn,
-		TransactionIndex: base.NOPOSN,
-	}
-	if err := conn.ReadFromCache(withdrawalGroup); err == nil {
-		return withdrawalGroup.Withdrawals, nil
-	}
-
-	if withdrawals, ts, err := conn.getWithdrawals(bn); err != nil {
-		return withdrawals, err
-	} else {
-		withdrawalGroup := &types.WithdrawalGroup{
-			BlockNumber:      bn,
-			TransactionIndex: base.NOPOSN,
-			Withdrawals:      withdrawals,
-		}
-		err := conn.WriteToCache(withdrawalGroup, walk.Cache_Withdrawals, ts)
-		return withdrawals, err
-	}
-}
-
-// getWithdrawals fetches the withdrawals from a block
-func (conn *Connection) getWithdrawals(bn base.Blknum) ([]types.Withdrawal, base.Timestamp, error) {
 	if block, err := conn.GetBlockHeaderByNumber(bn); err != nil {
-		return []types.Withdrawal{}, base.NOPOSI, err
+		return []types.Withdrawal{}, err
 	} else {
-		return block.Withdrawals, block.Timestamp, nil
+		return block.Withdrawals, nil
 	}
 }

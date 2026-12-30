@@ -108,9 +108,12 @@ func (conn *Connection) getBlockFromRpc(bn base.Blknum, hash base.Hash) (*types.
 		} else if block.Timestamp == 0 {
 			return &types.Block{}, fmt.Errorf("block at %s returned an error: %w", fmt.Sprintf("%d", bn), ethereum.NotFound)
 		}
+		// The node sends withdrawal amounts in gwei (EIP-4895). They are kept in wei, like every
+		// other amount, and shown in gwei. This is the only place they are converted.
 		for i := 0; i < len(block.Withdrawals); i++ {
 			block.Withdrawals[i].BlockNumber = block.BlockNumber
 			block.Withdrawals[i].Timestamp = block.Timestamp
+			block.Withdrawals[i].Amount = *new(base.Wei).Mul(&block.Withdrawals[i].Amount, base.NewWei(1000000000))
 		}
 		return block, nil
 	}

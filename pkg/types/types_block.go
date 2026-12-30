@@ -34,6 +34,7 @@ type Block struct {
 	Miner         base.Address   `json:"miner"`
 	MinerName     string         `json:"minerName,omitempty"`
 	ParentHash    base.Hash      `json:"parentHash"`
+	Rewards       []RewardItem   `json:"rewards,omitempty"`
 	Timestamp     base.Timestamp `json:"timestamp"`
 	Transactions  []Transaction  `json:"transactions"`
 	Uncles        []base.Hash    `json:"uncles,omitempty"`
@@ -197,7 +198,7 @@ func (s *Block) CacheLocations() (string, string, string) {
 // written by a version before the first value, for a block at or after the fork named by the
 // second, is thrown away and fetched again. The third value is this copy's block.
 func (s *Block) StaleBefore() (string, string, base.Blknum) {
-	return "6.8.0", "dencun", s.BlockNumber
+	return "6.9.5", "shanghai", s.BlockNumber
 }
 
 func (s *Block) MarshalCache(writer io.Writer) (err error) {
@@ -248,6 +249,15 @@ func (s *Block) MarshalCache(writer io.Writer) (err error) {
 
 	// ParentHash
 	if err = base.WriteValue(writer, &s.ParentHash); err != nil {
+		return err
+	}
+
+	// Rewards
+	rewards := make([]base.Marshaler, 0, len(s.Rewards))
+	for _, reward := range s.Rewards {
+		rewards = append(rewards, &reward)
+	}
+	if err = base.WriteValue(writer, rewards); err != nil {
 		return err
 	}
 
@@ -355,6 +365,16 @@ func (s *Block) UnmarshalCache(fileVersion uint64, reader io.Reader) (err error)
 		return err
 	}
 
+	// Rewards
+	vRewards := version.NewVersion("6.9.4")
+	if fileVersion > vRewards.Uint64() {
+		// Rewards
+		s.Rewards = make([]RewardItem, 0)
+		if err = base.ReadValue(reader, &s.Rewards, fileVersion); err != nil {
+			return err
+		}
+	}
+
 	// Timestamp
 	if err = base.ReadValue(reader, &s.Timestamp, fileVersion); err != nil {
 		return err
@@ -390,6 +410,11 @@ func (s *Block) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
+	// Withdrawals do not keep their block's number and timestamp in the cache; they come from the block.
+	for i := range s.Withdrawals {
+		s.Withdrawals[i].BlockNumber = s.BlockNumber
+		s.Withdrawals[i].Timestamp = s.Timestamp
+	}
 	// EXISTING_CODE
 	return nil
 }

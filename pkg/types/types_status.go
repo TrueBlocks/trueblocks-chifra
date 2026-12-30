@@ -309,7 +309,6 @@ func (s *Status) GetCaches(chain string, testMode bool, modeTypes []walk.CacheTy
 			walk.Cache_Tokens,
 			walk.Cache_Traces,
 			walk.Cache_Transactions,
-			walk.Cache_Withdrawals,
 			walk.Index_Bloom,
 			walk.Index_Final,
 			walk.Index_Ripe,

@@ -37,7 +37,6 @@ const (
 	Cache_Approvals
 	Cache_Traces
 	Cache_Transactions
-	Cache_Withdrawals
 	Cache_Reverse
 
 	Index_Bloom
@@ -67,7 +66,6 @@ var cacheTypeToName = map[CacheType]string{
 	Cache_Approvals:    "approvals",
 	Cache_Traces:       "traces",
 	Cache_Transactions: "transactions",
-	Cache_Withdrawals:  "withdrawals",
 	Cache_Reverse:      "reverse",
 	Index_Bloom:        "bloom",
 	Index_Final:        "index",
@@ -96,7 +94,6 @@ var CacheTypeToFolder = map[CacheType]string{
 	Cache_Approvals:    "approvals",
 	Cache_Traces:       "traces",
 	Cache_Transactions: "transactions",
-	Cache_Withdrawals:  "withdrawals",
 	Cache_Reverse:      "reverse",
 	Index_Bloom:        "blooms",
 	Index_Final:        "finalized",
@@ -124,7 +121,6 @@ var CacheTypeToExt = map[CacheType]string{
 	Cache_Approvals:    "bin",
 	Cache_Traces:       "bin",
 	Cache_Transactions: "bin",
-	Cache_Withdrawals:  "bin",
 	Cache_Reverse:      "bin",
 	Index_Bloom:        "bloom",
 	Index_Final:        "bin",
@@ -186,8 +182,6 @@ func GetRootPathFromCacheType(chain string, cacheType CacheType) string {
 	case Cache_Traces:
 		fallthrough
 	case Cache_Transactions:
-		fallthrough
-	case Cache_Withdrawals:
 		return filepath.Join(config.PathToCache(chain), "v1", CacheTypeToFolder[cacheType])
 
 	case Index_Bloom:
@@ -297,8 +291,6 @@ func CacheTypesFromStringSlice(strs []string) []CacheType {
 				types = append(types, Cache_Traces)
 			case "transactions":
 				types = append(types, Cache_Transactions)
-			case "withdrawals":
-				types = append(types, Cache_Withdrawals)
 
 			case "blooms":
 				types = append(types, Index_Bloom)
@@ -339,7 +331,6 @@ func CacheTypesFromStringSlice(strs []string) []CacheType {
 				types = append(types, Cache_Approvals)
 				types = append(types, Cache_Traces)
 				types = append(types, Cache_Transactions)
-				types = append(types, Cache_Withdrawals)
 			}
 		}
 	}
