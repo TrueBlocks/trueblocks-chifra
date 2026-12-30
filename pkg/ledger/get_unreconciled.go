@@ -36,7 +36,7 @@ func (r *Reconciler) getUnreconciledTransfers(trans *types.Transaction) ([]*type
 	}
 
 	if trans.Receipt != nil {
-		if logXfrs, err := trans.Receipt.ToTranfers(r.Opts.AccountFor, r.Opts.AssetFilters, r.Opts.AppFilters, r.isToken); err != nil {
+		if logXfrs, err := trans.Receipt.ToTranfers(r.Opts.AccountFor, r.Opts.AssetFilters, r.Opts.AppFilters, r.isToken, r.isNft); err != nil {
 			return nil, nil, err
 		} else {
 			for _, logXfr := range logXfrs {
@@ -61,6 +61,17 @@ func (r *Reconciler) isToken(addr base.Address) bool {
 	_, err := r.Connection.GetTokenState(addr, "latest")
 	r.tokens[addr] = err == nil
 	return r.tokens[addr]
+}
+
+// -----------------------------------------------------------------
+// isNft says whether the contract at addr is a non-fungible token (rpc IsNft). Each contract is
+// asked once per run.
+func (r *Reconciler) isNft(addr base.Address) bool {
+	if known, ok := r.nfts[addr]; ok {
+		return known
+	}
+	r.nfts[addr] = r.Connection.IsNft(addr)
+	return r.nfts[addr]
 }
 
 // -----------------------------------------------------------------

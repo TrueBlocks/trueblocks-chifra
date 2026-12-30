@@ -150,6 +150,51 @@ func (conn *Connection) GetTokenState(tokenAddress base.Address, hexBlockNo stri
 	return
 }
 
+// The ERC-165 questions IsNft asks: the final ERC-721 interface id, the draft id CryptoKitties
+// answers, and ERC-165 itself.
+const (
+	erc721DraftSupportsInterfaceData = "0x01ffc9a79a20483d00000000000000000000000000000000000000000000000000000000"
+	erc165SupportsInterfaceData      = "0x01ffc9a701ffc9a700000000000000000000000000000000000000000000000000000000"
+)
+
+// IsNft says whether the contract at addr is a non-fungible token, asked at the latest block. It
+// is if it says it supports ERC-721 (the final interface id, or the draft id CryptoKitties used),
+// or if it supports ERC-165 but has no decimals(): NFTs from before ERC-721 (Blockchain Cuties,
+// for example) answer ERC-165 for their own interfaces and have no decimals, while fungible
+// tokens have decimals. If the question cannot be asked, the answer is no.
+func (conn *Connection) IsNft(addr base.Address) bool {
+	call := func(key, data string) query.BatchPayload {
+		return query.BatchPayload{
+			Key: key,
+			Payload: &query.Payload{
+				Method: "eth_call",
+				Params: query.Params{map[string]any{"to": addr, "data": data}, "latest"},
+			},
+		}
+	}
+	payloads := []query.BatchPayload{
+		call("erc721", erc721SupportsInterfaceData),
+		call("erc721draft", erc721DraftSupportsInterfaceData),
+		call("erc165", erc165SupportsInterfaceData),
+		call("decimals", string(tokenStateDecimals)),
+	}
+	results, err := query.QueryBatch[string](conn.Chain, payloads)
+	if err != nil {
+		return false
+	}
+	says := func(key string) bool {
+		yes, err := decode.ArticulateBool(*results[key])
+		return err == nil && yes
+	}
+	if says("erc721") || says("erc721draft") {
+		return true
+	}
+	// A missing decimals() answers nothing (a revert) or "0x"; a token with no decimals answers a
+	// full word of zero.
+	hasDecimals := len(strings.TrimPrefix(*results["decimals"], "0x")) >= 64
+	return says("erc165") && !hasDecimals
+}
+
 // GetBalanceAtToken returns token balance for given block.
 func (conn *Connection) GetBalanceAtToken(token, holder base.Address, bn base.Blknum) (*base.Wei, error) {
 	if token.Equal(base.FAKE_ETH_ADDRESS) {

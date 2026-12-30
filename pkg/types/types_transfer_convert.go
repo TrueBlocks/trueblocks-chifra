@@ -210,8 +210,9 @@ func (t *Trace) updateTransfer(xfr *Transfer) (bool, error) {
 // ToTranfers returns the holder's token transfers in the receipt's logs, in log order: every
 // Transfer, and every event in topics.BalanceTopics (such as WETH's Deposit and Withdrawal) that
 // passes its checks. isToken says whether a contract is a token; it is asked only about the
-// contracts of such events.
-func (s *Receipt) ToTranfers(holder base.Address, assetFilters []base.Address, appFilter *AppearanceFilter, isToken func(base.Address) bool) ([]*Transfer, error) {
+// contracts of such events. isNft says whether a contract is a non-fungible token; it is asked
+// about the contract of every Transfer that names the holder, and an NFT's Transfers are skipped.
+func (s *Receipt) ToTranfers(holder base.Address, assetFilters []base.Address, appFilter *AppearanceFilter, isToken, isNft func(base.Address) bool) ([]*Transfer, error) {
 	xfrs := make([]*Transfer, 0, 20)
 
 	for _, log := range s.Logs {
@@ -225,7 +226,7 @@ func (s *Receipt) ToTranfers(holder base.Address, assetFilters []base.Address, a
 					xfrs = append(xfrs, xfr)
 				}
 			} else if isTransfer && isOfIterest && passesFilter {
-				if xfr, err := log.toTransfer(holder); err != nil {
+				if xfr, err := log.toTransfer(holder, isNft); err != nil {
 					return nil, err
 
 				} else if xfr == nil {
@@ -299,7 +300,12 @@ func mintsOrBurns(logs []Log, asset, holder base.Address, in bool) bool {
 }
 
 // ------------------------------------------------------------------------------------------
-func (log *Log) toTransfer(holder base.Address) (*Transfer, error) {
+// toTransfer turns a Transfer log into a transfer for the holder, or returns nil if it names
+// someone else or moves an NFT: either the ERC-721 layout (the token id indexed, four topics) or
+// a contract isNft says is non-fungible. Early NFTs (CryptoKitties, Blockchain Cuties) log their
+// Transfers in the ERC-20 layout, so only asking the contract tells them apart; otherwise their
+// token ids would be read as amounts.
+func (log *Log) toTransfer(holder base.Address, isNft func(base.Address) bool) (*Transfer, error) {
 	if normalized, err := NormalizeKnownLogs(log); err != nil {
 		return nil, err
 
@@ -311,6 +317,9 @@ func (log *Log) toTransfer(holder base.Address) (*Transfer, error) {
 		recipient := base.HexToAddress(normalized.Topics[2].Hex())
 		isSender, isRecipient := holder == sender, holder == recipient
 		if !isSender && !isRecipient {
+			return nil, nil
+		}
+		if isNft != nil && isNft(normalized.Address) {
 			return nil, nil
 		}
 

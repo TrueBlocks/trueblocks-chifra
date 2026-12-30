@@ -39,6 +39,7 @@ type Reconciler struct {
 	ethEnd         *ethMark
 	ethBal         map[base.Blknum]*base.Wei
 	tokens         map[base.Address]bool
+	nfts           map[base.Address]bool
 }
 
 // -----------------------------------------------------------------
@@ -60,6 +61,7 @@ func NewReconciler(conn *rpc.Connection, opts *ReconcilerOptions) *Reconciler {
 		Running:        make(map[assetHolder]runningBalance),
 		AssetMap:       make(map[assetHolder]*types.Name),
 		tokens:         make(map[base.Address]bool),
+		nfts:           make(map[base.Address]bool),
 	}
 	return r
 }
