@@ -60,8 +60,11 @@ func (opts *ExportOptions) validateExport() error {
 		if opts.Neighbors {
 			return validate.Usage("{0} caches nothing of its own. Use {1} to remove the traces it reads.", "--neighbors", "--decache --traces")
 		}
-		if opts.Transfers || opts.Assets {
-			return validate.Usage("{0} caches nothing of its own, so there is nothing to decache.", "--transfers and --assets")
+		if opts.Transfers {
+			return validate.Usage("{0} caches nothing of its own, so there is nothing to decache.", "--transfers")
+		}
+		if opts.Assets {
+			return validate.Usage("{0} caches nothing of its own, so there is nothing to decache.", "--assets")
 		}
 		if opts.Appearances {
 			return validate.Usage("The appearances are the monitor. Use {0} with no data option to remove it.", "--decache")

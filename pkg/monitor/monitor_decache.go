@@ -37,7 +37,7 @@ var DecacheKinds = []walk.CacheType{
 	walk.Cache_Tokens,
 }
 
-// kindNames is how a decache message names each kind.
+// kindNames is how a decache prompt names each kind.
 var kindNames = map[walk.CacheType]string{
 	walk.Cache_Transactions: "transactions",
 	walk.Cache_Traces:       "traces",
@@ -48,10 +48,31 @@ var kindNames = map[walk.CacheType]string{
 	walk.Cache_Tokens:       "token balances",
 }
 
+// fileNames is how a decache message names the files of each kind. A file can hold more than
+// one item (one statement file holds every statement of a transaction), and files are removed
+// without being opened, so the message counts files, not items.
+var fileNames = map[walk.CacheType]string{
+	walk.Cache_Transactions: "transaction",
+	walk.Cache_Traces:       "trace",
+	walk.Cache_Withdrawals:  "withdrawal",
+	walk.Cache_Statements:   "statement",
+	walk.Cache_Approvals:    "approval",
+	walk.Cache_State:        "balance",
+	walk.Cache_Tokens:       "token balance",
+}
+
+// filesText says how many files of kind k were removed, e.g. "1 statement file" or "4 trace files".
+func filesText(k walk.CacheType, n int) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s file", fileNames[k])
+	}
+	return fmt.Sprintf("%d %s files", n, fileNames[k])
+}
+
 // Decache removes the address's cached items of the given kinds whose block is in br. With no
 // kinds it removes every kind in DecacheKinds and, with the full range, the ABI file and the
 // monitor too; with kinds named, or a narrower range, both stay. The message counts the files
-// removed of each kind.
+// removed of each kind, not the items in them.
 func (mon *Monitor) Decache(conn *rpc.Connection, br ranges.BlockRange, kinds []walk.CacheType, showProgress bool) (string, error) {
 	all := len(kinds) == 0
 	if all {
@@ -97,7 +118,7 @@ func (mon *Monitor) Decache(conn *rpc.Connection, br ranges.BlockRange, kinds []
 	parts := make([]string, 0, len(kinds))
 	for _, k := range DecacheKinds {
 		if asked[k] && counts[k] > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", counts[k], kindNames[k]))
+			parts = append(parts, filesText(k, counts[k]))
 		}
 	}
 	where := mon.Address.Hex()
@@ -194,9 +215,10 @@ func (mon *Monitor) GetRemoveWarning(br ranges.BlockRange, kinds []walk.CacheTyp
 	if note != "" {
 		addr += " (" + note + ")"
 	}
+	// The count is of the whole monitor, so it is only said when the whole monitor is read.
 	count := mon.Count()
-	var warning = strings.ReplaceAll("Are sure you want to decache {0}{1} (Yn)?", "{0}", addr)
-	if count > 5000 {
+	var warning = strings.ReplaceAll("Are you sure you want to decache {0}{1} (Yn)?", "{0}", addr)
+	if count > 5000 && IsFullRange(br) {
 		return strings.ReplaceAll(strings.ReplaceAll(warning, "{1}", ". It may take a long time to process {2} records."), "{2}", fmt.Sprintf("%d", count))
 	}
 	return strings.ReplaceAll(warning, "{1}", "")

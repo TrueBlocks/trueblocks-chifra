@@ -170,4 +170,4 @@ func (opts *ChunksOptions) HandleTruncate(rCtx *output.RenderCtx, blockNums []ba
 	return output.StreamMany(rCtx, fetchData, opts.Globals.OutputOpts())
 }
 
-var truncateWarning = `Are sure you want to remove index chunks after and including block {0} (Yn)? `
+var truncateWarning = `Are you sure you want to remove index chunks after and including block {0} (Yn)? `
