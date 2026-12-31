@@ -18,6 +18,7 @@ type pendingItem struct {
 	node   *types.AppNode[types.Transaction]
 	traced bool // an ETH statement worked out from the transaction's traces
 	ddos   bool // its traces were an attack transaction's placeholder (shanghai.csv)
+	skip   bool // its token gave no balance in this block, so it is not kept (skipUnreadable)
 }
 
 // -----------------------------------------------------------------
@@ -243,8 +244,15 @@ func (r *Reconciler) settleBlock(pb *pendingBlock) ([]types.Statement, error) {
 		}
 		groups[key] = append(groups[key], it)
 	}
-	// asked before settling, which moves every group's running balance on
-	firstInRun := r.hasFirstInRun(order)
+	// asked before settling, which moves every group's running balance on; an asset whose token
+	// gives no balance here is dropped wherever the run starts, so it doesn't count (#4240)
+	readable := make([]assetHolder, 0, len(order))
+	for _, key := range order {
+		if !unreadable(key, pb.blockNumber, pb.balances) {
+			readable = append(readable, key)
+		}
+	}
+	firstInRun := r.hasFirstInRun(readable)
 	for _, key := range order {
 		if err := r.settleGroup(key, groups[key], pb.balances); err != nil {
 			return nil, err
@@ -254,6 +262,9 @@ func (r *Reconciler) settleBlock(pb *pendingBlock) ([]types.Statement, error) {
 	kept := make([]types.Statement, 0, len(pb.items))
 	results := make([]types.Statement, 0, len(pb.items))
 	for _, it := range pb.items {
+		if it.skip {
+			continue
+		}
 		stmt := it.stmt
 		asked := types.IsAssetOfInterest(stmt.Asset, r.Opts.AssetFilters)
 		stmt.SpotPrice, stmt.PriceSource, _ = pricing.PriceUsd(r.Connection, stmt)

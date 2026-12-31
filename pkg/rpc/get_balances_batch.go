@@ -46,8 +46,9 @@ func (conn *Connection) GetBalancesAt(addr base.Address, blocks []base.Blknum) (
 			return result, err
 		}
 		for _, bn := range missing[start:end] {
-			if hex, ok := answers[fmt.Sprintf("%d", bn)]; ok && hex != nil && *hex != "" {
-				result[bn] = base.HexToWei(*hex)
+			// a block whose reply is missing, an error, or empty is left out (matched by id, #4240)
+			if reply, ok := answers[fmt.Sprintf("%d", bn)]; ok && reply.Err == nil && reply.Result != nil && *reply.Result != "" {
+				result[bn] = base.HexToWei(*reply.Result)
 			}
 		}
 	}

@@ -1,7 +1,11 @@
 package ledger
 
 import (
+	"errors"
+
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
@@ -60,11 +64,27 @@ func (r *Reconciler) getTransfersInternal(txs []*types.Transaction, fetchBalance
 // -----------------------------------------------------------------
 // balanceAt is a holder's balance of an asset at a block: the account's ETH balance from the
 // balances fetched for the batch if it is there (prefetchEth), otherwise asked of the node.
+// A token contract that gives no balance (rpc.ErrNoBalance) is not an error: the balance is
+// returned as nil, meaning unknown, and settleGroup notes balanceUnreadable on the statement
+// that needed it. It is warned about once and not asked again in this run (#4240).
 func (r *Reconciler) balanceAt(asset, holder base.Address, bn base.Blknum) (*base.Wei, error) {
 	if asset == base.FAKE_ETH_ADDRESS && holder == r.Opts.AccountFor {
 		if bal, ok := r.ethBal[bn]; ok {
 			return bal, nil
 		}
 	}
-	return r.Connection.GetBalanceAtToken(asset, holder, bn)
+	key := balanceOptions{Asset: asset, Holder: holder, BlockNumber: bn}
+	if r.unreadable[key] {
+		return nil, nil
+	}
+	bal, err := r.Connection.GetBalanceAtToken(asset, holder, bn)
+	if errors.Is(err, rpc.ErrNoBalance) {
+		if r.unreadable == nil {
+			r.unreadable = make(map[balanceOptions]bool)
+		}
+		r.unreadable[key] = true
+		logger.Warn("Token", asset.Hex(), "gives no balance for", holder.Hex(), "at block", bn, "(balanceOf failed or answered no number)")
+		return nil, nil
+	}
+	return bal, err
 }

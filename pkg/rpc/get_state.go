@@ -75,14 +75,29 @@ func (conn *Connection) GetState(fieldBits types.StatePart, address base.Address
 		})
 	}
 
-	queryResults, err := query.QueryBatch[string](conn.Chain, rpcPayload)
+	batch, err := query.QueryBatch[string](conn.Chain, rpcPayload)
 	if err != nil {
 		return nil, err
+	}
+	// Any part the node didn't answer is an error, never a zero, and nothing is cached (#4240).
+	queryResults := make(map[string]*string, len(batch))
+	for _, pl := range rpcPayload {
+		reply := batch[pl.Key]
+		if reply == nil || reply.Err != nil || reply.Result == nil {
+			var replyErr error = query.ErrNoReply
+			if reply != nil && reply.Err != nil {
+				replyErr = reply.Err
+			}
+			return nil, fmt.Errorf("%s of %s at block %d: %w", pl.Method, address.Hex(), blockNumber, replyErr)
+		}
+		queryResults[pl.Key] = reply.Result
 	}
 
 	value := queryResults["balance"]
 	balance := base.NewWei(0)
-	balance.SetString(*value, 0)
+	if _, ok := balance.SetString(*value, 0); !ok {
+		return nil, fmt.Errorf("eth_getBalance of %s at block %d: not a number: %q", address.Hex(), blockNumber, *value)
+	}
 
 	state = &types.State{
 		Address:     address,

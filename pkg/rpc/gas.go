@@ -1,6 +1,8 @@
 package rpc
 
 import (
+	"fmt"
+
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc/query"
 )
@@ -43,15 +45,18 @@ func EstimateGasAndPrice(chain string, from, to base.Address, data string, value
 		return 0, 0, err
 	}
 
-	// Parse estimateGas result
-	if gasEstStr, ok := results["estimateGas"]; ok && gasEstStr != nil {
-		estimatedGas = base.MustParseValue(*gasEstStr)
+	// Either answer missing or refused is an error, not a zero (#4240)
+	for _, key := range []string{"estimateGas", "gasPrice"} {
+		if reply := results[key]; reply == nil {
+			return 0, 0, fmt.Errorf("%s: %w", key, query.ErrNoReply)
+		} else if reply.Err != nil {
+			return 0, 0, fmt.Errorf("%s: %w", key, reply.Err)
+		} else if reply.Result == nil {
+			return 0, 0, fmt.Errorf("%s: no result", key)
+		}
 	}
-
-	// Parse gasPrice result
-	if gasPriceStr, ok := results["gasPrice"]; ok && gasPriceStr != nil {
-		gasPrice = base.MustParseValue(*gasPriceStr)
-	}
+	estimatedGas = base.MustParseValue(*results["estimateGas"].Result)
+	gasPrice = base.MustParseValue(*results["gasPrice"].Result)
 
 	return estimatedGas, gasPrice, nil
 }

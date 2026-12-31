@@ -6,6 +6,7 @@ package exportPkg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/monitor"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/ranges"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tslib"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
@@ -48,6 +50,17 @@ func (opts *ExportOptions) HandleBalances(rCtx *output.RenderCtx, monitorArray [
 					continue
 
 				} else {
+					// an unread starting balance is an error, never a nil that the first row reads (#4240)
+					if prevBalance, err = opts.Conn.GetBalanceAtToken(asset, mon.Address, filter.GetOuterBounds().First); err != nil {
+						errorChan <- fmt.Errorf("balance of %s in %s at block %d: %w", mon.Address.Hex(), asset.Hex(), filter.GetOuterBounds().First, err)
+						continue
+					}
+					decimals, decErr := assetDecimals(opts.Conn, asset)
+					if decErr != nil {
+						errorChan <- decErr
+						continue
+					}
+
 					showProgress := opts.Globals.ShowProgress()
 					bar := logger.NewBar(logger.BarOptions{
 						Prefix:  mon.Address.Hex(),
@@ -56,7 +69,6 @@ func (opts *ExportOptions) HandleBalances(rCtx *output.RenderCtx, monitorArray [
 					})
 
 					finished := false
-					prevBalance, _ = opts.Conn.GetBalanceAtToken(asset, mon.Address, filter.GetOuterBounds().First)
 					for _, thisMap := range sliceOfMaps {
 						if rCtx.WasCanceled() {
 							return
@@ -80,6 +92,7 @@ func (opts *ExportOptions) HandleBalances(rCtx *output.RenderCtx, monitorArray [
 							value.BlockNumber = base.Blknum(app.BlockNumber)
 							value.TransactionIndex = base.Txnum(app.TransactionIndex)
 							value.Balance = *balance
+							value.Decimals = decimals
 							value.Timestamp = app.Timestamp
 							bar.Tick()
 							return nil
@@ -147,4 +160,20 @@ func (opts *ExportOptions) HandleBalances(rCtx *output.RenderCtx, monitorArray [
 	}
 
 	return output.StreamMany(rCtx, fetchData, opts.Globals.OutputOptsWithExtra(extraOpts))
+}
+
+// assetDecimals is the asset's decimals for its balance rows: 18 for ETH, else the token's own
+// from the chain, or 0 if it has none. The rows no longer get a made-up 18 when the names (which
+// --balances doesn't load) don't say (#4240).
+func assetDecimals(conn *rpc.Connection, asset base.Address) (uint64, error) {
+	if asset == base.FAKE_ETH_ADDRESS {
+		return 18, nil
+	}
+	state, err := conn.GetTokenState(asset, "latest")
+	if errors.Is(err, rpc.ErrNotAToken) {
+		return 0, nil
+	} else if err != nil {
+		return 0, fmt.Errorf("decimals of %s: %w", asset.Hex(), err)
+	}
+	return state.Decimals, nil
 }

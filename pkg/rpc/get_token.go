@@ -108,22 +108,26 @@ func (conn *Connection) GetTokenState(tokenAddress base.Address, hexBlockNo stri
 		},
 	}
 
-	results, err := query.QueryBatch[string](conn.Chain, payloads)
+	batch, err := query.QueryBatch[string](conn.Chain, payloads)
 	if err != nil {
 		return
 	}
+	results, err := answers(batch, "name", "symbol", "decimals", "totalSupply", "erc721")
+	if err != nil {
+		return nil, err
+	}
 
-	name, _ := decode.ArticulateStringOrBytes(*results["name"])
-	symbol, _ := decode.ArticulateStringOrBytes(*results["symbol"])
+	name, _ := decode.ArticulateStringOrBytes(results["name"])
+	symbol, _ := decode.ArticulateStringOrBytes(results["symbol"])
 
 	var decimals uint64 = 0
-	strDecimals := *results["decimals"]
+	strDecimals := results["decimals"]
 	parsedDecimals, parseErr := strconv.ParseUint(strDecimals, 0, 8)
 	if parseErr == nil {
 		decimals = uint64(parsedDecimals)
 	}
 
-	totalSupply := base.HexToWei(*results["totalSupply"])
+	totalSupply := base.HexToWei(results["totalSupply"])
 
 	// TODO: Maybe reconcsider this
 	// TODO: According to ERC-20, name, symbol and decimals are optional, but such a token
@@ -133,7 +137,7 @@ func (conn *Connection) GetTokenState(tokenAddress base.Address, hexBlockNo stri
 	}
 
 	tokenType := types.TokenErc20
-	erc721, erc721Err := decode.ArticulateBool(*results["erc721"])
+	erc721, erc721Err := decode.ArticulateBool(results["erc721"])
 	if erc721Err == nil && erc721 {
 		tokenType = types.TokenErc721
 	}
@@ -148,6 +152,29 @@ func (conn *Connection) GetTokenState(tokenAddress base.Address, hexBlockNo stri
 	}
 
 	return
+}
+
+// answers reads the replies to questions put to a contract (name, symbol, supportsInterface…),
+// where a revert or other EVM failure (an invalid opcode, for example) is the contract's answer
+// that it doesn't have the function: it reads as "", the
+// same as no answer. Any other error (the node's, or no reply) is returned, since then the
+// contract was never really asked (#4240).
+func answers(batch map[string]*query.BatchResult[string], keys ...string) (map[string]string, error) {
+	ret := make(map[string]string, len(keys))
+	for _, key := range keys {
+		reply := batch[key]
+		switch {
+		case reply == nil:
+			return nil, fmt.Errorf("%w (%s)", query.ErrNoReply, key)
+		case reply.Err != nil && query.IsContractFailure(reply.Err):
+			ret[key] = ""
+		case reply.Err != nil:
+			return nil, fmt.Errorf("%s: %w", key, reply.Err)
+		default:
+			ret[key] = *reply.Result
+		}
+	}
+	return ret, nil
 }
 
 // The ERC-165 questions IsNft asks: the final ERC-721 interface id, the draft id CryptoKitties
@@ -178,12 +205,18 @@ func (conn *Connection) IsNft(addr base.Address) bool {
 		call("erc165", erc165SupportsInterfaceData),
 		call("decimals", string(tokenStateDecimals)),
 	}
-	results, err := query.QueryBatch[string](conn.Chain, payloads)
+	batch, err := query.QueryBatch[string](conn.Chain, payloads)
 	if err != nil {
+		logger.Warn("Could not ask whether", addr.Hex(), "is an NFT, taken as no:", err)
+		return false
+	}
+	results, err := answers(batch, "erc721", "erc721draft", "erc165", "decimals")
+	if err != nil {
+		logger.Warn("Could not ask whether", addr.Hex(), "is an NFT, taken as no:", err)
 		return false
 	}
 	says := func(key string) bool {
-		yes, err := decode.ArticulateBool(*results[key])
+		yes, err := decode.ArticulateBool(results[key])
 		return err == nil && yes
 	}
 	if says("erc721") || says("erc721draft") {
@@ -191,11 +224,58 @@ func (conn *Connection) IsNft(addr base.Address) bool {
 	}
 	// A missing decimals() answers nothing (a revert) or "0x"; a token with no decimals answers a
 	// full word of zero.
-	hasDecimals := len(strings.TrimPrefix(*results["decimals"], "0x")) >= 64
+	hasDecimals := len(strings.TrimPrefix(results["decimals"], "0x")) >= 64
 	return says("erc165") && !hasDecimals
 }
 
-// GetBalanceAtToken returns token balance for given block.
+// ErrNoBalance means the token contract gave no balance: its balanceOf (or allowance) reverted or
+// failed in the EVM, or it answered something that isn't a 32-byte number. The balance is unknown, not zero. Asking again
+// gives the same answer, so it is not a failure to stop for; each caller decides what to do (#4240).
+var ErrNoBalance = errors.New("the token contract gives no balance")
+
+// balanceFromReply reads the node's reply to a balanceOf (or allowance) call. It returns the
+// value, whether that value may be cached, and an error:
+//   - a 32-byte word: its value, cached;
+//   - "0x": no code at that block (before the token was deployed, or after it self-destructed),
+//     so nobody holds any: 0, cached;
+//   - a revert or other EVM failure, a missing result, or a result that isn't a 32-byte hex number: ErrNoBalance,
+//     not cached;
+//   - any other error from the node (pruned state, rate limit…), or no reply: that error, not
+//     cached, since the real balance exists but wasn't read.
+func balanceFromReply(reply *query.BatchResult[string]) (*base.Wei, bool, error) {
+	switch {
+	case reply == nil:
+		return nil, false, query.ErrNoReply
+	case reply.Err != nil && query.IsContractFailure(reply.Err):
+		return nil, false, ErrNoBalance
+	case reply.Err != nil:
+		return nil, false, reply.Err
+	case reply.Result == nil:
+		return nil, false, ErrNoBalance
+	}
+	value := *reply.Result
+	if value == "0x" {
+		return base.NewWei(0), true, nil
+	}
+	digits := strings.TrimPrefix(value, "0x")
+	if len(digits) == len(value) || len(digits) < 64 || !isHexDigits(digits) {
+		return nil, false, ErrNoBalance
+	}
+	return base.HexToWei(value), true, nil
+}
+
+// isHexDigits says every character of s is a hex digit.
+func isHexDigits(s string) bool {
+	for _, c := range s {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", c) {
+			return false
+		}
+	}
+	return true
+}
+
+// GetBalanceAtToken returns token balance for given block. A token contract that gives no
+// balance returns ErrNoBalance (see balanceFromReply).
 func (conn *Connection) GetBalanceAtToken(token, holder base.Address, bn base.Blknum) (*base.Wei, error) {
 	if token.Equal(base.FAKE_ETH_ADDRESS) {
 		return conn.getBalanceAt(holder, bn)
@@ -235,11 +315,12 @@ func (conn *Connection) GetBalanceAtToken(token, holder base.Address, bn base.Bl
 		return nil, err
 	}
 
-	var balance *base.Wei
-	if output["balance"] == nil {
-		balance = base.NewWei(0)
-	} else {
-		balance = base.HexToWei(*output["balance"])
+	balance, cacheable, err := balanceFromReply(output["balance"])
+	if err != nil {
+		return nil, err
+	}
+	if !cacheable {
+		return balance, nil
 	}
 
 	// Write to disk cache
@@ -303,14 +384,12 @@ func (conn *Connection) GetAllowanceAtToken(token, owner, spender base.Address, 
 		return base.NewWei(0), fmt.Errorf("failed to query token allowance: %w", err)
 	}
 
-	var allowance *base.Wei
-	if output["allowance"] == nil {
-		allowance = base.NewWei(0)
-	} else {
-		allowance = base.HexToWei(*output["allowance"])
-		if allowance == nil {
-			return base.NewWei(0), fmt.Errorf("failed to parse allowance response")
-		}
+	allowance, cacheable, err := balanceFromReply(output["allowance"])
+	if err != nil {
+		return nil, fmt.Errorf("failed to query token allowance: %w", err)
+	}
+	if !cacheable {
+		return allowance, nil
 	}
 
 	// Write to disk cache

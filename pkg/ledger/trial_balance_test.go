@@ -178,3 +178,43 @@ func TestGroupGapOnFirst(t *testing.T) {
 	wantWei(t, "b endBal", &b.EndBal, 1350)
 	wantReasons(t, "b", b, "")
 }
+
+// A token that gives no balance at the start or the end of the block (#4240) gets no statements
+// there, and its running balance is left as it was: nothing is settled against a made-up 0.
+func TestGroupSkippedWhenBalanceUnreadable(t *testing.T) {
+	for _, side := range []string{"start", "end", "both"} {
+		t.Run(side, func(t *testing.T) {
+			r := tbReconciler()
+			prev := tbStatement(1, 0, 0)
+			prev.BlockNumber = tbBlock - 5
+			r.Running[tbKey()] = runningBalance{amt: *base.NewWei(700), stmt: prev}
+			balances := tbBalances(1000, 1000)
+			if side != "end" {
+				balances[balanceOptions{Asset: tbAsset, Holder: tbHolder, BlockNumber: tbBlock - 1}] = nil
+			}
+			if side != "start" {
+				balances[balanceOptions{Asset: tbAsset, Holder: tbHolder, BlockNumber: tbBlock}] = nil
+			}
+			if !unreadable(tbKey(), tbBlock, balances) {
+				t.Fatal("unreadable = false, want true")
+			}
+			group := tbGroup(tbStatement(2, 0, 9400))
+			if err := r.settleGroup(tbKey(), group, balances); err != nil {
+				t.Fatal(err)
+			}
+			if !group[0].skip {
+				t.Error("statement kept, want skipped")
+			}
+			if running := r.Running[tbKey()]; running.stmt != prev {
+				t.Error("running balance moved, want it left as it was")
+			} else {
+				wantWei(t, "running", &running.amt, 700)
+			}
+		})
+	}
+
+	// both ends read: nothing is skipped
+	if unreadable(tbKey(), tbBlock, tbBalances(1000, 1000)) {
+		t.Error("unreadable = true for readable balances")
+	}
+}

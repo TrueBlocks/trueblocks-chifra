@@ -47,6 +47,7 @@ type Reconciler struct {
 	ethBal         map[base.Blknum]*base.Wei
 	tokens         map[base.Address]bool
 	nfts           map[base.Address]bool
+	unreadable     map[balanceOptions]bool // token balances the contract gave none for (#4240)
 }
 
 // -----------------------------------------------------------------

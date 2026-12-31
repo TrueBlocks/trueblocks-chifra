@@ -22,12 +22,19 @@ import (
 //   - the last statement ends at the chain's balance; anything still unexplained is a null
 //     transfer (today's check, unchanged) or an ending-balance correction on that statement.
 //
+// A token whose balance can't be read at the start or the end of the block (rpc.ErrNoBalance)
+// gets no statements in it: see skipUnreadable.
+//
 // The group, not the transaction, is the unit, so every asset's first and last statements in the
 // block are known for certain. This replaces the four one-statement-at-a-time cases, which judged
 // first and last by the order of transfers within one transaction, whatever their asset.
 func (r *Reconciler) settleGroup(key assetHolder, group []*pendingItem, balances map[balanceOptions]*base.Wei) error {
 	bn := group[0].stmt.BlockNumber
 	balOpts := balanceOptions{BlockNumber: bn, Asset: key.Asset, Holder: key.Holder}
+	if unreadable(key, bn, balances) {
+		skipUnreadable(key, group)
+		return nil
+	}
 	chainStart, chainEnd, err := r.getReconBalances(&balOpts, balances)
 	if err != nil {
 		return err
@@ -89,6 +96,34 @@ func (r *Reconciler) settleGroup(key assetHolder, group []*pendingItem, balances
 		r.ethEnd = &ethMark{block: bn, amt: *chainEnd}
 	}
 	return nil
+}
+
+// -----------------------------------------------------------------
+// skipUnreadable drops a group whose token gave no balance at the start or the end of the block
+// (balanceAt returned nil for rpc.ErrNoBalance: its balanceOf failed, as for the fake-transfer
+// spam contracts that emit Transfer events but keep no balances). With no balance there is nothing
+// to settle against, and any statement would have to make one up: starting at 0 turns a fake
+// outgoing transfer into a negative balance. So the asset gets no statements in this block, and
+// its running balance is left as it was: if it reads again in a later block, any difference shows
+// there as a beginning-balance gap (#4240). The read was warned about on stderr when it failed.
+//
+// unreadable says whether a group is dropped this way: the balance gathered for the start (block
+// bn-1) or the end (bn) of the block is there but nil. It is asked before the block is settled
+// too, so that a dropped asset never keeps a block from the cache (hasFirstInRun).
+func unreadable(key assetHolder, bn base.Blknum, balances map[balanceOptions]*base.Wei) bool {
+	at := func(b base.Blknum) bool {
+		bal, found := balances[balanceOptions{Asset: key.Asset, Holder: key.Holder, BlockNumber: b}]
+		return found && bal == nil
+	}
+	return at(bn) || (bn > 0 && at(bn-1))
+}
+
+func skipUnreadable(key assetHolder, group []*pendingItem) {
+	logger.TestLog(true, "Group:", key.Asset.Hex(), "block:", group[0].stmt.BlockNumber, "statements:", len(group),
+		"skipped: the token gives no balance")
+	for _, it := range group {
+		it.skip = true
+	}
 }
 
 // -----------------------------------------------------------------

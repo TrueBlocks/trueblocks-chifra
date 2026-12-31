@@ -3,10 +3,12 @@ package query
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -25,13 +27,77 @@ type Payload struct {
 }
 
 type rpcResponse[T any] struct {
-	Result T             `json:"result"`
-	Error  *eip1474Error `json:"error"`
+	ID     json.RawMessage `json:"id"`
+	Result T               `json:"result"`
+	Error  *RpcError       `json:"error"`
 }
 
-type eip1474Error struct {
+// RpcError is the error a node sends back for one call instead of a result (EIP-1474).
+type RpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+}
+
+func (e *RpcError) Error() string {
+	return fmt.Sprintf("%d: %s", e.Code, e.Message)
+}
+
+// evmFailures are the messages geth-family nodes (geth, erigon) send, with code -32000, when the
+// call ran and the EVM stopped it: core/vm's errors, plus "execution reverted" (some nodes send
+// a revert as -32000, not 3). An old contract with no supportsInterface, for example, answers
+// "invalid opcode: INVALID". Each is the contract's own answer for that block: asking again gives
+// the same one.
+var evmFailures = []string{
+	"execution reverted",
+	"invalid opcode",
+	"invalid jump destination",
+	"out of gas",
+	"stack underflow",
+	"stack limit reached",
+	"stack overflow",
+	"write protection",
+	"return data out of bounds",
+	"gas uint64 overflow",
+	"max call depth exceeded",
+	"insufficient balance for transfer",
+	"contract address collision",
+	"max code size exceeded",
+	"max initcode size exceeded",
+	"invalid code: must not begin with 0xef",
+	"nonce uint64 overflow",
+}
+
+// IsContractFailure says the call ran and the contract failed: a revert (code 3), or an EVM error
+// such as an invalid opcode (see evmFailures). Asking again gives the same answer. Any other error
+// is the node's: the question wasn't answered (#4240).
+func (e *RpcError) IsContractFailure() bool {
+	if e.Code == 3 {
+		return true
+	}
+	msg := strings.ToLower(e.Message)
+	for _, failure := range evmFailures {
+		if strings.Contains(msg, failure) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsContractFailure says err is a node's answer that the contract failed (see
+// RpcError.IsContractFailure).
+func IsContractFailure(err error) bool {
+	var rpcErr *RpcError
+	return errors.As(err, &rpcErr) && rpcErr.IsContractFailure()
+}
+
+// ErrNoReply means a batch reply had no answer for one of its requests.
+var ErrNoReply = errors.New("the node sent no reply for this request")
+
+// BatchResult is one request's answer in a batch: its result, or the error the node sent for it
+// (an *RpcError), or ErrNoReply. Result is nil when Err is set.
+type BatchResult[T any] struct {
+	Result *T
+	Err    error
 }
 
 var rpcCounter uint32
@@ -100,7 +166,7 @@ func QueryWithHeaders[T any](url string, headers map[string]string, method strin
 						return nil, err
 					} else {
 						if result.Error != nil {
-							return nil, fmt.Errorf("%d: %s", result.Error.Code, result.Error.Message)
+							return nil, result.Error
 						}
 						return &result.Result, nil
 					}
@@ -110,13 +176,14 @@ func QueryWithHeaders[T any](url string, headers map[string]string, method strin
 	}
 }
 
-// QueryBatch batches requests to the node. Returned values are stored in map, with the same keys as defined
-// in `batchPayload` (this way we don't have to operate on array indices)
-func QueryBatch[T any](chain string, batchPayload []BatchPayload) (map[string]*T, error) {
+// QueryBatch batches requests to the node. Each request's answer is stored in the map under the
+// request's Key: its result, or the error the node sent for that one request. The error returned
+// beside the map means the batch as a whole failed (#4240).
+func QueryBatch[T any](chain string, batchPayload []BatchPayload) (map[string]*BatchResult[T], error) {
 	return QueryBatchWithHeaders[T](chain, map[string]string{}, batchPayload)
 }
 
-func QueryBatchWithHeaders[T any](chain string, headers map[string]string, batchPayload []BatchPayload) (map[string]*T, error) {
+func QueryBatchWithHeaders[T any](chain string, headers map[string]string, batchPayload []BatchPayload) (map[string]*BatchResult[T], error) {
 	keys := make([]string, 0, len(batchPayload))
 	payloads := make([]Payload, 0, len(batchPayload))
 	for _, bpl := range batchPayload {
@@ -126,6 +193,7 @@ func QueryBatchWithHeaders[T any](chain string, headers map[string]string, batch
 
 	url := config.GetChain(chain).GetRpcProvider()
 	payloadToSend := make([]rpcPayload, 0, len(payloads))
+	ids := make([]int, 0, len(payloads))
 
 	for _, payload := range payloads {
 		theLoad := rpcPayload{
@@ -140,6 +208,7 @@ func QueryBatchWithHeaders[T any](chain string, headers map[string]string, batch
 			headers: headers,
 		})
 		payloadToSend = append(payloadToSend, theLoad)
+		ids = append(ids, theLoad.ID)
 	}
 
 	plBytes, err := json.Marshal(payloadToSend)
@@ -147,7 +216,6 @@ func QueryBatchWithHeaders[T any](chain string, headers map[string]string, batch
 		return nil, err
 	}
 
-	var result []rpcResponse[T]
 	body := bytes.NewReader(plBytes)
 	if response, err := http.Post(url, "application/json", body); err != nil {
 		return nil, err
@@ -156,16 +224,44 @@ func QueryBatchWithHeaders[T any](chain string, headers map[string]string, batch
 		if theBytes, err := io.ReadAll(response.Body); err != nil {
 			return nil, err
 		} else {
-			if err = json.Unmarshal(theBytes, &result); err != nil {
-				return nil, err
-			}
-			results := make(map[string]*T, len(batchPayload))
-			for index, key := range keys {
-				results[key] = &result[index].Result
-			}
-			return results, err
+			return matchReplies[T](keys, ids, theBytes)
 		}
 	}
+}
+
+// matchReplies pairs a batch reply with its requests by id, as JSON-RPC asks, since a node may
+// answer a batch in any order. keys[i] is the name of the request sent with ids[i]. Every key gets
+// an entry: its result, the error the node sent for it, or ErrNoReply if the reply left it out
+// (some providers drop calls from a large batch). A reply that is one error object instead of a
+// list means the whole batch was refused, and that error is returned (#4240).
+func matchReplies[T any](keys []string, ids []int, body []byte) (map[string]*BatchResult[T], error) {
+	var replies []rpcResponse[T]
+	if err := json.Unmarshal(body, &replies); err != nil {
+		var single rpcResponse[T]
+		if json.Unmarshal(body, &single) == nil && single.Error != nil {
+			return nil, single.Error
+		}
+		return nil, err
+	}
+
+	byId := make(map[string]int, len(replies))
+	for i := range replies {
+		byId[strings.Trim(string(replies[i].ID), `"`)] = i
+	}
+
+	results := make(map[string]*BatchResult[T], len(keys))
+	for i, key := range keys {
+		index, found := byId[strconv.Itoa(ids[i])]
+		switch {
+		case !found:
+			results[key] = &BatchResult[T]{Err: fmt.Errorf("%w (id %d, %s)", ErrNoReply, ids[i], key)}
+		case replies[index].Error != nil:
+			results[key] = &BatchResult[T]{Err: replies[index].Error}
+		default:
+			results[key] = &BatchResult[T]{Result: &replies[index].Result}
+		}
+	}
+	return results, nil
 }
 
 func init() {

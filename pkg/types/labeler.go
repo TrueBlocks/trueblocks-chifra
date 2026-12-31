@@ -40,6 +40,13 @@ func labelAddress(extraOpts map[string]any, address base.Address) (Name, bool, b
 	return name, true, true
 }
 
+// NameOf is the name the output gives an address: from the names loaded for the output (in
+// extraOpts), by the same rules, so test mode leaves out custom names and individuals here too.
+func NameOf(extraOpts map[string]any, address base.Address) (Name, bool) {
+	name, _, found := labelAddress(extraOpts, address)
+	return name, found
+}
+
 // labelAddresses adds name resolution for a list of addresses to the model
 func labelAddresses(p *ModelProps, model map[string]any, namers *[]Labeler) map[string]any {
 	if p.ExtraOpts["namesMap"] != nil {

@@ -116,22 +116,18 @@ func (s *Token) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 	}
 
 	// EXISTING_CODE
-	name := Name{}
-	if addressName, _, found := labelAddress(p.ExtraOpts, s.Address); found {
-		name = addressName
-	}
-	if name.Decimals == 0 {
-		name.Decimals = 18
-	}
-	if name.Symbol == "" {
-		name.Symbol = name.Address.DefaultSymbol()
-	}
+	name := s.describe(p)
 
 	// Determine which fields to include based on order logic from original
 	wanted := []string{"all"}
 	parts := p.ExtraOpts["parts"]
 	if parts != nil {
 		wanted = parts.([]string)
+	}
+	// A balance row (all_held) was looked up on the chain for what the names lack, so an empty
+	// symbol there is the token's real answer. Other rows fall back to the token's own address.
+	if name.Symbol == "" && !(len(wanted) == 1 && wanted[0] == "all_held") {
+		name.Symbol = s.Address.DefaultSymbol()
 	}
 	if len(wanted) == 1 {
 		switch wanted[0] {
@@ -202,13 +198,7 @@ func (s *Token) CalcMap(p *ModelProps) map[string]any {
 	}
 
 	// EXISTING_CODE
-	name := Name{}
-	if addressName, _, found := labelAddress(p.ExtraOpts, s.Address); found {
-		name = addressName
-	}
-	if name.Decimals == 0 {
-		name.Decimals = 18
-	}
+	name := s.describe(p)
 
 	// Determine which fields to include based on order logic from original
 	wanted := []string{"all"}
@@ -498,6 +488,26 @@ func (t *TokenType) UnmarshalCache(fileVersion uint64, reader io.Reader) error {
 	}
 	*t = TokenType(value)
 	return nil
+}
+
+// describe is the token's name, symbol and decimals for display: the row's own when set, else
+// the names database's. Nothing is made up: no 18 decimals and no symbol for a token that has
+// none (#4240).
+func (s *Token) describe(p *ModelProps) Name {
+	name := Name{}
+	if addressName, _, found := labelAddress(p.ExtraOpts, s.Address); found {
+		name = addressName
+	}
+	if s.Name != "" {
+		name.Name = s.Name
+	}
+	if s.Symbol != "" {
+		name.Symbol = s.Symbol
+	}
+	if s.Decimals != 0 {
+		name.Decimals = s.Decimals
+	}
+	return name
 }
 
 // EXISTING_CODE
