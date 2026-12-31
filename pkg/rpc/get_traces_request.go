@@ -168,16 +168,12 @@ func (conn *Connection) getBlockTracesOneByOne(bn base.Blknum) ([]types.Trace, e
 	return append(traces, rewards...), nil
 }
 
-// rewardTraces builds the reward traces the node returns at the end of a whole-block request: one
-// for the miner (the block reward plus 1/32 of it for each uncle included) and one for each uncle's
-// miner (the block reward times (8 + uncle's block number - block number) / 8). Fees are not part
-// of them.
+// rewardTraces builds the reward traces the node returns at the end of a whole-block request,
+// from the block's payouts (the one place the reward rules live, see buildRewards): one for the
+// miner (its base and nephew rewards) and one for each uncle's miner, in the payouts' order. Fees
+// are not part of them. A block with no base reward (after the merge) has none.
 func (conn *Connection) rewardTraces(block *types.Block) ([]types.Trace, error) {
-	blockReward := conn.getBlockReward(block.BlockNumber)
-	if blockReward.Sign() == 0 {
-		return nil, nil
-	}
-	uncles, err := conn.GetUncleBodiesByNumber(block.BlockNumber)
+	payouts, err := conn.blockPayouts(block.BlockNumber, types.BlockReward)
 	if err != nil {
 		return nil, err
 	}
@@ -198,13 +194,25 @@ func (conn *Connection) rewardTraces(block *types.Block) ([]types.Trace, error) 
 		}
 	}
 
-	nephew := new(base.Wei).Mul(blockReward, base.NewWei(int64(len(uncles))))
-	nephew = new(base.Wei).Div(nephew, base.NewWei(32))
-	ret := []types.Trace{reward(block.Miner, "block", new(base.Wei).Add(blockReward, nephew))}
-	for _, uncle := range uncles {
-		value := new(base.Wei).Mul(blockReward, base.NewWei(int64(uncle.BlockNumber+8-block.BlockNumber)))
-		value = new(base.Wei).Div(value, base.NewWei(8))
-		ret = append(ret, reward(uncle.Miner, "uncle", value))
+	miner := base.NewWei(0)
+	hasBase := false
+	for _, r := range payouts.Rewards {
+		switch r.Kind {
+		case types.RewardKindBase:
+			hasBase = true
+			miner = new(base.Wei).Add(miner, &r.Amount)
+		case types.RewardKindNephew:
+			miner = new(base.Wei).Add(miner, &r.Amount)
+		}
+	}
+	if !hasBase {
+		return nil, nil
+	}
+	ret := []types.Trace{reward(block.Miner, "block", miner)}
+	for _, r := range payouts.Rewards {
+		if r.Kind == types.RewardKindUncle {
+			ret = append(ret, reward(r.Address, "uncle", &r.Amount))
+		}
 	}
 	return ret, nil
 }
