@@ -50,6 +50,7 @@ type Statement struct {
 	MinerNephewRewardIn base.Wei        `json:"minerNephewRewardIn,omitempty"`
 	MinerTxFeeIn        base.Wei        `json:"minerTxFeeIn,omitempty"`
 	MinerUncleRewardIn  base.Wei        `json:"minerUncleRewardIn,omitempty"`
+	NullTransfer        base.Wei        `json:"nullTransfer,omitempty"`
 	PrefundIn           base.Wei        `json:"prefundIn,omitempty"`
 	PriceSource         string          `json:"priceSource"`
 	Recipient           base.Address    `json:"recipient"`
@@ -104,7 +105,7 @@ func (s *Statement) Model(chain, format string, verbose bool, extraOpts map[stri
 		"selfDestructIn", "minerBaseRewardIn", "minerNephewRewardIn",
 		"minerTxFeeIn", "minerUncleRewardIn", "prefundIn", "withdrawalIn", "totalOut", "amountOut", "internalOut",
 		"correctBegBalOut", "correctAmountOut", "correctEndBalOut", "selfDestructOut",
-		"gasOut", "blobGasOut", "begBalDiff", "endBalDiff", "endBalCalc", "correctingReasons",
+		"gasOut", "blobGasOut", "nullTransfer", "begBalDiff", "endBalDiff", "endBalCalc", "correctingReasons",
 	}
 
 	if extraOpts["ether"] == true {
@@ -113,7 +114,7 @@ func (s *Statement) Model(chain, format string, verbose bool, extraOpts map[stri
 			"minerBaseRewardInEth", "minerNephewRewardInEth", "minerTxFeeInEth",
 			"minerUncleRewardInEth", "correctBegBalInEth", "correctAmountInEth", "correctEndBalInEth",
 			"prefundInEth", "withdrawalInEth", "totalOutEth", "amountOutEth", "internalOutEth", "correctBegBalOutEth",
-			"correctAmountOutEth", "correctEndBalOutEth", "selfDestructOutEth", "gasOutEth", "blobGasOutEth",
+			"correctAmountOutEth", "correctEndBalOutEth", "selfDestructOutEth", "gasOutEth", "blobGasOutEth", "nullTransferEth",
 			"begBalDiffEth", "endBalDiffEth", "endBalCalcEth"}...)
 	}
 	// EXISTING_CODE
@@ -175,6 +176,7 @@ func (s *Statement) RawMap(p *ModelProps, needed *[]Labeler) map[string]any {
 
 	// EXISTING_CODE
 	model["blobGasOut"] = s.BlobGasOut.Text(10)
+	model["nullTransfer"] = s.NullTransfer.Text(10)
 	model["withdrawalIn"] = s.WithdrawalIn.Text(10)
 	// Text and csv always keep every column so rows line up; json shows these only when non-zero.
 	if p.Format == "json" {
@@ -227,6 +229,7 @@ func (s *Statement) CalcMap(p *ModelProps) map[string]any {
 		model["endBalEth"] = s.EndBal.ToFloatString(decimals)
 		model["gasOutEth"] = s.GasOut.ToFloatString(decimals)
 		model["blobGasOutEth"] = s.BlobGasOut.ToFloatString(decimals)
+		model["nullTransferEth"] = s.NullTransfer.ToFloatString(decimals)
 		model["internalInEth"] = s.InternalIn.ToFloatString(decimals)
 		model["internalOutEth"] = s.InternalOut.ToFloatString(decimals)
 		model["minerBaseRewardInEth"] = s.MinerBaseRewardIn.ToFloatString(decimals)
@@ -423,6 +426,11 @@ func (s *Statement) MarshalCache(writer io.Writer) (err error) {
 		return err
 	}
 
+	// NullTransfer
+	if err = base.WriteValue(writer, &s.NullTransfer); err != nil {
+		return err
+	}
+
 	// PrefundIn
 	if err = base.WriteValue(writer, &s.PrefundIn); err != nil {
 		return err
@@ -615,6 +623,15 @@ func (s *Statement) UnmarshalCache(fileVersion uint64, reader io.Reader) (err er
 		return err
 	}
 
+	// NullTransfer
+	vNullTransfer := version.NewVersion("6.9.5")
+	if fileVersion > vNullTransfer.Uint64() {
+		// NullTransfer
+		if err = base.ReadValue(reader, &s.NullTransfer, fileVersion); err != nil {
+			return err
+		}
+	}
+
 	// PrefundIn
 	if err = base.ReadValue(reader, &s.PrefundIn, fileVersion); err != nil {
 		return err
@@ -772,8 +789,10 @@ var (
 	usdt = base.HexToAddress("0xdac17f958d2ee523a2206206994597c13d831ec7")
 )
 
+// IsMaterial says the statement is kept: something moved in or out, or a null transfer was found
+// on it (#4193), which is kept to show the transfer the token announced even though nothing moved.
 func (s *Statement) IsMaterial() bool {
-	return !s.TotalIn().IsZero() || !s.TotalOut().IsZero()
+	return !s.TotalIn().IsZero() || !s.TotalOut().IsZero() || !s.NullTransfer.IsZero()
 }
 
 func (s *Statement) IsEth() bool {
@@ -986,6 +1005,7 @@ func (s *Statement) hiddenWhenZero() []hiddenField {
 		{"selfDestructOut", &s.SelfDestructOut},
 		{"gasOut", &s.GasOut},
 		{"blobGasOut", &s.BlobGasOut},
+		{"nullTransfer", &s.NullTransfer},
 	}
 }
 

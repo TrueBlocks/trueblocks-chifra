@@ -19,6 +19,7 @@ type pendingItem struct {
 	traced bool // an ETH statement worked out from the transaction's traces
 	ddos   bool // its traces were an attack transaction's placeholder (shanghai.csv)
 	skip   bool // its token gave no balance in this block, so it is not kept (skipUnreadable)
+	spam   bool // a token transfer that looks like spam; breaks ties between null-transfer matches (spamSigns)
 }
 
 // -----------------------------------------------------------------
@@ -216,7 +217,7 @@ func (r *Reconciler) holdStatements(node *types.AppNode[types.Transaction], pb *
 				stmt.Decimals = base.Value(name.Decimals)
 			}
 		}
-		pb.items = append(pb.items, &pendingItem{stmt: stmt, node: node})
+		pb.items = append(pb.items, &pendingItem{stmt: stmt, node: node, spam: r.spamSigns(trans, stmt)})
 		logger.TestLog(true, "Holding token statement for asset:", stmt.Asset.Hex())
 	}
 

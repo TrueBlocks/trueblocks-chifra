@@ -15,12 +15,15 @@ import (
 //     chain's balance at the end of the block less its balance at the start);
 //   - for ETH, if they differ, each statement not yet worked out from traces is rebuilt from its
 //     traces, and the claimed change is worked out again;
+//   - for a token, if they differ, the transfers whose amounts add up exactly to the difference
+//     are null transfers (findNullTransfers, #4193): their amounts move to nullTransfer, and the
+//     claimed change is worked out again;
 //   - the first statement starts where the asset's previous statement ended, with any gap
 //     recorded as a beginning-balance correction (#4191), or at the chain's balance if the asset
 //     has no earlier statement in this run;
 //   - each later statement starts where the one before it ended;
-//   - the last statement ends at the chain's balance; anything still unexplained is a null
-//     transfer (today's check, unchanged) or an ending-balance correction on that statement.
+//   - the last statement ends at the chain's balance; anything still unexplained is an
+//     ending-balance correction on that statement.
 //
 // A token whose balance can't be read at the start or the end of the block (rpc.ErrNoBalance)
 // gets no statements in it: see skipUnreadable.
@@ -52,6 +55,12 @@ func (r *Reconciler) settleGroup(key assetHolder, group []*pendingItem, balances
 			claimed = groupChange(group)
 			logger.TestLog(true, "Group:", key.Asset.Hex(), "block:", bn, "claimed after traces:", claimed.Text(10))
 		}
+	} else if claimed.Cmp(realChange) != 0 {
+		difference := new(base.Wei).Sub(claimed, realChange)
+		if found := findNullTransfers(group, difference); found > 0 {
+			claimed = groupChange(group)
+			logger.TestLog(true, "Group:", key.Asset.Hex(), "block:", bn, "claimed after null transfers:", claimed.Text(10))
+		}
 	}
 
 	first := group[0].stmt
@@ -71,13 +80,7 @@ func (r *Reconciler) settleGroup(key assetHolder, group []*pendingItem, balances
 	last := lastItem.stmt
 	last.EndBal = *chainEnd
 	if !last.Reconciled() {
-		trans := lastItem.node.Data()
-		if trans.Receipt != nil && last.IsNullTransfer(len(trans.Receipt.Logs), trans.To) {
-			last.CorrectForNullTransfer()
-		}
-		if !last.Reconciled() {
-			last.CorrectEndBalance()
-		}
+		last.CorrectEndBalance()
 	}
 
 	for _, it := range group {

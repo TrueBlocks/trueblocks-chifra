@@ -22,12 +22,13 @@ func TestCorrectionTally(t *testing.T) {
 		"begBalOut,",
 		"endBalOut,",
 		"begBalIn,endBalIn,",
-		"nullTransfer,",
 		"",
 	} {
 		tally.add(&types.Statement{CorrectingReasons: reasons})
 	}
-	want := "0xf503017d7baf7fbc0fff7492b751025c6a78179b: 7 statements, 5 with corrections (begBal: 3, endBal: 2, nullTransfer: 1)"
+	// a null transfer is counted apart: it is not a correction (#4193)
+	tally.add(&types.Statement{NullTransfer: *base.NewWei(2017)})
+	want := "0xf503017d7baf7fbc0fff7492b751025c6a78179b: 7 statements, 4 with corrections (begBal: 3, endBal: 2), 1 null transfers"
 	if got := tally.summary(addr); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}

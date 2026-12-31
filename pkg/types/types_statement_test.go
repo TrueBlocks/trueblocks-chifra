@@ -246,85 +246,12 @@ func TestArithmeticEdgeCasesLargeNumbers(t *testing.T) {
 	}
 }
 
-func TestIsNullTransfer(t *testing.T) {
-	// 	// Case 1: lotsOfLogs true, airdrop true, noBalanceChange true.
-	t.Run("Case 1: lotsOfLogs true, airdrop true, noBalanceChange true", func(t *testing.T) {
-		stmt := new(Statement)
-		stmt.Sender = base.HexToAddress("0x0")
-		stmt.BegBal = *base.NewWei(100)
-		stmt.EndBal = *base.NewWei(100)
-		stmt.AmountIn = *base.NewWei(50)
-
-		if !stmt.IsNullTransfer(11, base.HexToAddress("0xABC")) {
-			t.Error("Case 1: Expected IsNullTransfer to return true")
-		}
-	})
-
-	t.Run("Case 2: lotsOfLogs false, airdrop true, noBalanceChange true", func(t *testing.T) {
-		stmt := new(Statement)
-		stmt.Sender = base.HexToAddress("0x0") // triggers airdrop condition.
-		stmt.BegBal = *base.NewWei(100)
-		stmt.EndBal = *base.NewWei(100)
-		stmt.AmountIn = *base.NewWei(50)
-
-		if !stmt.IsNullTransfer(5, base.HexToAddress("0xABC")) {
-			t.Error("Case 2: Expected IsNullTransfer to return true")
-		}
-	})
-
-	t.Run("Case 3: lotsOfLogs true, airdrop false, noBalanceChange true", func(t *testing.T) {
-		stmt := new(Statement)
-		stmt.Sender = base.HexToAddress("0xABC")
-		stmt.BegBal = *base.NewWei(100)
-		stmt.EndBal = *base.NewWei(100)
-		stmt.AmountIn = *base.NewWei(50)
-
-		if !stmt.IsNullTransfer(11, base.HexToAddress("0xDEF")) {
-			t.Error("Case 3: Expected IsNullTransfer to return true")
-		}
-	})
-
-	t.Run("Case 4: lotsOfLogs false, airdrop false, noBalanceChange true", func(t *testing.T) {
-		stmt := new(Statement)
-		stmt.Sender = base.HexToAddress("0xABC")
-		stmt.BegBal = *base.NewWei(100)
-		stmt.EndBal = *base.NewWei(100)
-		stmt.AmountIn = *base.NewWei(50)
-
-		if stmt.IsNullTransfer(5, base.HexToAddress("0xDEF")) {
-			t.Error("Case 4: Expected IsNullTransfer to return false")
-		}
-	})
-
-	t.Run("Case 5: Balance change present", func(t *testing.T) {
-		stmt := new(Statement)
-		stmt.Sender = base.HexToAddress("0x0")
-		stmt.BegBal = *base.NewWei(100)
-		stmt.EndBal = *base.NewWei(110) // Balance changes: difference of 10.
-		stmt.AmountIn = *base.NewWei(50)
-
-		if stmt.IsNullTransfer(11, base.HexToAddress("0x0")) {
-			t.Error("Case 5: Expected IsNullTransfer to return false due to balance change")
-		}
-	})
-
-	t.Run("Case 6: Not material", func(t *testing.T) {
-		stmt := new(Statement)
-		stmt.Sender = base.HexToAddress("0x0")
-		stmt.BegBal = *base.NewWei(100)
-		stmt.EndBal = *base.NewWei(100)
-		if stmt.IsNullTransfer(11, base.HexToAddress("0x0")) {
-			t.Error("Case 6: Expected IsNullTransfer to return false because statement is not material")
-		}
-	})
-}
-
 func TestModelHidesZeroFieldsInJsonOnly(t *testing.T) {
 	s := new(Statement)
 	s.AmountIn = *base.NewWei(10)
 	s.EndBal = *base.NewWei(10)
 
-	hidden := []string{"amountOut", "gasOut", "blobGasOut", "withdrawalIn", "correctBegBalIn",
+	hidden := []string{"amountOut", "gasOut", "blobGasOut", "nullTransfer", "withdrawalIn", "correctBegBalIn",
 		"correctAmountOut", "begBalDiff", "endBalDiff", "correctingReasons"}
 	shown := []string{"amountIn", "endBalCalc", "begBal", "endBal", "totalIn", "totalOut", "amountNet", "reconciled"}
 
@@ -356,7 +283,7 @@ func TestModelHidesZeroFieldsInJsonOnly(t *testing.T) {
 	ether := map[string]any{"ether": true}
 	jsonEth := s.Model("mainnet", "json", false, ether)
 	csvEth := s.Model("mainnet", "csv", false, ether)
-	for _, k := range []string{"amountOutEth", "gasOutEth", "blobGasOutEth", "begBalDiffEth", "endBalDiffEth"} {
+	for _, k := range []string{"amountOutEth", "gasOutEth", "blobGasOutEth", "nullTransferEth", "begBalDiffEth", "endBalDiffEth"} {
 		if _, ok := jsonEth.Data[k]; ok {
 			t.Errorf("json --ether: expected zero field %s to be hidden", k)
 		}

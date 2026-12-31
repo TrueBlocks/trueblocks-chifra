@@ -20,22 +20,26 @@ var correctionKinds = []struct {
 }{
 	{"begBal", []string{"begBalIn", "begBalOut"}},
 	{"endBal", []string{"endBalIn", "endBalOut"}},
-	{"nullTransfer", []string{"nullTransfer"}},
 	{"attackTracingOff", []string{"attackTracingOff"}},
 }
 
-// correctionTally counts, for one address, the statements written out and those that carry a
-// correction (#4203). It reads only the reasons recorded on each statement, which are cached
-// with it, so a run from the cache counts the same as a run worked out fresh.
+// correctionTally counts, for one address, the statements written out, those that carry a
+// correction (#4203), and those with a null transfer (#4193). It reads only what is recorded on
+// each statement, which is cached with it, so a run from the cache counts the same as a run
+// worked out fresh. A null transfer is not a correction: nothing about the statement was wrong.
 type correctionTally struct {
 	statements int
 	corrected  int
+	nulls      int
 	byKind     map[string]int
 }
 
 // add counts one statement that was written out.
 func (t *correctionTally) add(stmt *types.Statement) {
 	t.statements++
+	if !stmt.NullTransfer.IsZero() {
+		t.nulls++
+	}
 	reasons := strings.Trim(stmt.CorrectingReasons, ",")
 	if reasons == "" {
 		return
@@ -58,7 +62,7 @@ func (t *correctionTally) add(stmt *types.Statement) {
 }
 
 // summary is the one line reported at the end of an address's statements, for example
-// "0x…: 2485 statements, 42 with corrections (begBal: 30, endBal: 9, nullTransfer: 3)".
+// "0x…: 2485 statements, 42 with corrections (begBal: 30, endBal: 12), 3 null transfers".
 // A statement with corrections of two kinds counts once in the total and once in each kind.
 func (t *correctionTally) summary(addr base.Address) string {
 	msg := fmt.Sprintf("%s: %d statements, %d with corrections", addr.Hex(), t.statements, t.corrected)
@@ -70,6 +74,9 @@ func (t *correctionTally) summary(addr base.Address) string {
 	}
 	if len(parts) > 0 {
 		msg += " (" + strings.Join(parts, ", ") + ")"
+	}
+	if t.nulls > 0 {
+		msg += fmt.Sprintf(", %d null transfers", t.nulls)
 	}
 	return msg
 }
