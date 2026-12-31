@@ -294,18 +294,18 @@ func (mon *Monitor) removeByPrefix(ct walk.CacheType, br ranges.BlockRange, l in
 	return removedCount, nil
 }
 
-// blockPart says where the block number sits in each kind's file name (split on '-') and how
-// many parts the name has:
+// blockPart says, for each kind, where the block number sits in a file name (split on '-'), by
+// the number of parts the name has:
 //
-//	statements  <holder>-<asset>-<block>-<txid>
+//	statements  <holder>-<block>                 (old names: <holder>-<asset>-<block>-<txid>, #4194)
 //	approvals   <owner>-<token>-<spender>-<block>
 //	balances    <address>-<block>
 //	tokens      <holder>-<token>-<block>
-var blockPart = map[walk.CacheType]struct{ index, parts int }{
-	walk.Cache_Statements: {2, 4},
-	walk.Cache_Approvals:  {3, 4},
-	walk.Cache_State:      {1, 2},
-	walk.Cache_Tokens:     {2, 3},
+var blockPart = map[walk.CacheType]map[int]int{
+	walk.Cache_Statements: {2: 1, 4: 2},
+	walk.Cache_Approvals:  {4: 3},
+	walk.Cache_State:      {2: 1},
+	walk.Cache_Tokens:     {3: 2},
 }
 
 // fileInRange reports whether a cache file's block is in br. A name that can't be read is kept
@@ -314,15 +314,12 @@ func fileInRange(ct walk.CacheType, filename string, br ranges.BlockRange) bool 
 	if IsFullRange(br) {
 		return true
 	}
-	bp, ok := blockPart[ct]
+	parts := strings.Split(strings.TrimSuffix(filename, ".bin"), "-")
+	index, ok := blockPart[ct][len(parts)]
 	if !ok {
 		return false
 	}
-	parts := strings.Split(strings.TrimSuffix(filename, ".bin"), "-")
-	if len(parts) != bp.parts {
-		return false
-	}
-	bn, err := strconv.ParseUint(parts[bp.index], 10, 64)
+	bn, err := strconv.ParseUint(parts[index], 10, 64)
 	if err != nil {
 		return false
 	}

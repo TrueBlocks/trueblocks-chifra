@@ -34,6 +34,11 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 		}
 
 		for _, mon := range monitorArray {
+			startsPartway, err := mon.AppearsBefore(opts.FirstBlock)
+			if err != nil {
+				errorChan <- err
+				continue
+			}
 			ledgerOpts := &ledger.ReconcilerOptions{
 				AccountFor:   mon.Address,
 				FirstBlock:   opts.FirstBlock,
@@ -43,6 +48,10 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 				Reversed:     opts.Reversed,
 				AssetFilters: assetFilters,
 				AppFilters:   filter,
+				// Either option leaves some of the account's transactions out, so a block worked
+				// out in such a run may be incomplete.
+				NoCacheWrite:  len(opts.Fourbytes) > 0 || opts.Reverted,
+				StartsPartway: startsPartway,
 			}
 			recon := ledger.NewReconciler(opts.Conn, ledgerOpts)
 

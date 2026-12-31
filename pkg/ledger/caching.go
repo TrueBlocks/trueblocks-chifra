@@ -1,109 +1,84 @@
 package ledger
 
 import (
-	"sort"
-
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
 // -----------------------------------------------------------------
-func (r *Reconciler) statementsFromCache(trans *types.Transaction) ([]types.Statement, bool) {
-	if r.HasFilters() {
-		nHits := 0
-		results := make([]types.Statement, 0)
-		for _, asset := range r.Opts.AssetFilters {
-			sg := &types.StatementGroup{
-				Holder:           r.Opts.AccountFor,
-				Asset:            asset,
-				BlockNumber:      trans.BlockNumber,
-				TransactionIndex: trans.TransactionIndex,
-			}
-			if err := r.Connection.ReadFromCache(sg); err == nil {
-				results = append(results, sg.Statements...)
-				nHits++
-			} else {
-				break
-			}
-		}
-		sort.Slice(results, func(i, j int) bool {
-			if results[i].IsEth() != results[j].IsEth() {
-				results[i].IsEth()
-			}
-			if results[i].BlockNumber != results[j].BlockNumber {
-				return results[i].BlockNumber < results[j].BlockNumber
-			}
-			if results[i].TransactionIndex != results[j].TransactionIndex {
-				return results[i].TransactionIndex < results[j].TransactionIndex
-			}
-			return results[i].LogIndex < results[j].LogIndex
-		})
-		if nHits == len(r.Opts.AssetFilters) {
-			r.attachPointers(trans, results)
-			return results, true
-		}
+// statementsFromCache reads the account's statements for one block (#4194). The block's file
+// holds every asset's statements for every one of the account's transactions in the block, in
+// the order they were made.
+func (r *Reconciler) statementsFromCache(bn base.Blknum) ([]types.Statement, bool) {
+	if r.Connection.Store == nil {
+		// ReadFromCache reports success without a store; that is not a cached block
+		return nil, false
 	}
-
 	sg := &types.StatementGroup{
-		Holder:           r.Opts.AccountFor,
-		BlockNumber:      trans.BlockNumber,
-		TransactionIndex: trans.TransactionIndex,
+		Holder:      r.Opts.AccountFor,
+		BlockNumber: bn,
 	}
-	if err := r.Connection.ReadFromCache(sg); err == nil {
-		if r.HasFilters() {
-			results := make([]types.Statement, 0)
-			for _, asset := range r.Opts.AssetFilters {
-				for _, stmt := range sg.Statements {
-					if stmt.Asset == asset {
-						results = append(results, stmt)
-					}
-				}
-			}
-			r.attachPointers(trans, results)
-			return results, true
-		}
-		r.attachPointers(trans, sg.Statements)
-		return sg.Statements, true
+	if err := r.Connection.ReadFromCache(sg); err != nil {
+		return nil, false
 	}
-
-	return nil, false
+	return sg.Statements, true
 }
 
 // -----------------------------------------------------------------
-func (r *Reconciler) statementsToCache(trans *types.Transaction, stmts []types.Statement) error {
-	if r.HasFilters() {
-		for _, asset := range r.Opts.AssetFilters {
-			out := make([]types.Statement, 0)
-			for _, stmt := range stmts {
-				if stmt.Asset == asset {
-					out = append(out, stmt)
-				}
-			}
-			if len(out) == 0 {
-				continue
-			}
-			sg := &types.StatementGroup{
+// removeOldStatements removes the files that versions before #4194 cached for these transactions:
+// one per transaction for every asset (asset 0x0), and one per transaction for each asset this run
+// filters on. They are never read. Files for other assets are left to --decache.
+func (r *Reconciler) removeOldStatements(bn base.Blknum, txids []base.Txnum) {
+	assets := append([]base.Address{base.ZeroAddr}, r.Opts.AssetFilters...)
+	for _, txid := range txids {
+		for _, asset := range assets {
+			r.Connection.RemoveFromCache(&types.LegacyStatementLocator{
 				Holder:           r.Opts.AccountFor,
 				Asset:            asset,
-				BlockNumber:      trans.BlockNumber,
-				TransactionIndex: trans.TransactionIndex,
-				Statements:       out,
-			}
-			err := r.Connection.WriteToCache(sg, walk.Cache_Statements, trans.Timestamp)
-			if err != nil {
-				return err
-			}
+				BlockNumber:      bn,
+				TransactionIndex: txid,
+			})
 		}
-		return nil
 	}
+}
 
-	statementGroup := &types.StatementGroup{
-		Holder:           r.Opts.AccountFor,
-		BlockNumber:      trans.BlockNumber,
-		TransactionIndex: trans.TransactionIndex,
-		Statements:       stmts,
+// -----------------------------------------------------------------
+// statementsToCache writes the account's statements for one block: every asset, every
+// transaction, in the order they were made. A block with no statements is written too, so a later
+// run finds it.
+func (r *Reconciler) statementsToCache(bn base.Blknum, ts base.Timestamp, stmts []types.Statement) error {
+	sg := &types.StatementGroup{
+		Holder:      r.Opts.AccountFor,
+		BlockNumber: bn,
+		Statements:  stmts,
 	}
-	return r.Connection.WriteToCache(statementGroup, walk.Cache_Statements, trans.Timestamp)
+	return r.Connection.WriteToCache(sg, walk.Cache_Statements, ts)
+}
+
+// -----------------------------------------------------------------
+// mayWriteBlock says whether a block with this timestamp would be written to the statements
+// cache: the run sees all of the account's transactions in it, and the cache would take it.
+func (r *Reconciler) mayWriteBlock(ts base.Timestamp) bool {
+	return !r.Opts.NoCacheWrite && r.Connection.WillWriteToCache(walk.Cache_Statements, ts)
+}
+
+// -----------------------------------------------------------------
+// hasFirstInRun says whether any of these statements belongs to an asset with no statement yet in
+// this run. In a run that starts partway through the account's history, such an asset's first
+// block has no balance carried in, so it would come out differently in a run that started earlier;
+// that block is neither read from nor written to the cache (#4194). A run from the start has no
+// earlier statement to miss, so this never applies to it.
+func (r *Reconciler) hasFirstInRun(keys []assetHolder) bool {
+	if !r.Opts.StartsPartway {
+		return false
+	}
+	for _, key := range keys {
+		if running, found := r.Running[key]; !found || running.stmt == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // -----------------------------------------------------------------

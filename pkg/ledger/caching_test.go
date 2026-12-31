@@ -2,10 +2,15 @@ package ledger
 
 import (
 	"fmt"
+	"io"
+	"slices"
 	"testing"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/cache"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
 // A block read from the cache must leave the running balance as working it out fresh would, so
@@ -77,4 +82,239 @@ func TestCachedStatementsNoteGapBetweenBlocks(t *testing.T) {
 	if r.lastReconNote != "" {
 		t.Errorf("unexpected note: %s", r.lastReconNote)
 	}
+}
+
+// -----------------------------------------------------------------
+// The tests below exercise the statements cache of #4194 (one file per holder and block) in memory,
+// without a node.
+
+// memConnection is a connection to the in-memory cache. With on, statements are written for any
+// block older than the latest block's timestamp less five minutes.
+//
+// Three things about the in-memory cache shape these tests: the store is always on (NewStore), so
+// "cache off" means the statements kind is not enabled; there is one memory for every store, so
+// each test keeps to its own blocks; and reading an item drains it, so a second read needs a
+// second write.
+func memConnection(t *testing.T, on bool) *rpc.Connection {
+	t.Helper()
+	store, err := cache.NewStore(&cache.StoreOptions{
+		Location:   cache.MemoryCache,
+		Chain:      "mainnet",
+		Enabled:    true,
+		EnabledMap: map[walk.CacheType]bool{walk.Cache_Statements: on},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.SetLatest(tbTimestamp + 3600)
+	return &rpc.Connection{Chain: "mainnet", Store: store}
+}
+
+const tbTimestamp = base.Timestamp(1_600_000_000)
+
+var tbOther = base.HexToAddress("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48") // USDC
+
+// legacyFile is a statement file under its name before #4194, so a test can put one in the cache.
+type legacyFile struct {
+	types.LegacyStatementLocator
+}
+
+func (l *legacyFile) MarshalCache(writer io.Writer) error {
+	return base.WriteValue(writer, []types.Statement{})
+}
+
+// A block's statements, every asset and transaction, go into one file and come back in order.
+func TestBlockOfStatementsRoundTrip(t *testing.T) {
+	r := tbReconciler()
+	r.Connection = memConnection(t, true)
+
+	stmts := []types.Statement{*tbStatement(3, 50, 0), *tbStatement(7, 0, 20)}
+	stmts[1].Asset = tbOther
+	const bn = base.Blknum(2000)
+	if err := r.statementsToCache(bn, tbTimestamp, stmts); err != nil {
+		t.Fatal(err)
+	}
+
+	got, found := r.statementsFromCache(bn)
+	if !found {
+		t.Fatal("block not found in the cache")
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d statements, want 2", len(got))
+	}
+	for i := range got {
+		if got[i].Asset != stmts[i].Asset || got[i].TransactionIndex != stmts[i].TransactionIndex ||
+			got[i].AmountIn.Cmp(&stmts[i].AmountIn) != 0 || got[i].AmountOut.Cmp(&stmts[i].AmountOut) != 0 {
+			t.Errorf("statement %d: got %s %d, want %s %d", i, got[i].Asset.Hex(), got[i].TransactionIndex, stmts[i].Asset.Hex(), stmts[i].TransactionIndex)
+		}
+	}
+
+	if _, found := r.statementsFromCache(bn + 1); found {
+		t.Error("found a block that was never written")
+	}
+
+	// a block with no statements is written too, so a later run finds it
+	if err := r.statementsToCache(bn+2, tbTimestamp, []types.Statement{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, found := r.statementsFromCache(bn + 2); !found || len(got) != 0 {
+		t.Errorf("empty block: found %v with %d statements, want found with none", found, len(got))
+	}
+}
+
+// On a miss, the files of older versions for the block's transactions go: the all-assets one
+// (asset 0x0) and those of the assets asked for. Others stay for --decache.
+func TestMissRemovesOldStatementFiles(t *testing.T) {
+	r := tbReconciler()
+	r.Opts.AssetFilters = []base.Address{tbAsset}
+	r.Connection = memConnection(t, true)
+
+	old := func(asset base.Address, txid base.Txnum) *legacyFile {
+		return &legacyFile{types.LegacyStatementLocator{Holder: tbHolder, Asset: asset, BlockNumber: tbBlock, TransactionIndex: txid}}
+	}
+	files := []struct {
+		file *legacyFile
+		gone bool
+	}{
+		{old(base.ZeroAddr, 3), true},
+		{old(tbAsset, 3), true},
+		{old(tbOther, 3), false}, // not asked for
+		{old(base.ZeroAddr, 4), false}, // not one of the block's transactions in this run
+	}
+	for _, f := range files {
+		if err := r.Connection.Store.Write(f.file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if dir, name, _ := files[0].file.CacheLocations(); name != tbHolder.Hex()[2:]+"-0-000001000-00003" || dir != "statements/00/00/00" {
+		t.Errorf("old name = %s/%s, want statements/00/00/00/%s-0-000001000-00003", dir, name, tbHolder.Hex()[2:])
+	}
+
+	r.removeOldStatements(tbBlock, []base.Txnum{3})
+
+	for _, f := range files {
+		// the in-memory cache reports a missing item as size zero, not as an error
+		info, err := r.Connection.Store.Stat(f.file)
+		if gone := err != nil || info.Size() == 0; gone != f.gone {
+			t.Errorf("%s tx %d: gone = %v, want %v", f.file.Asset.Hex(), f.file.TransactionIndex, gone, f.gone)
+		}
+	}
+}
+
+// The first-in-run rule applies only to a run that starts partway, and only to an asset with no
+// statement yet in the run.
+func TestFirstInRunRule(t *testing.T) {
+	r := tbReconciler()
+	keys := []assetHolder{tbKey()}
+
+	if r.hasFirstInRun(keys) {
+		t.Error("a run from the start has no first-in-run blocks")
+	}
+
+	r.Opts.StartsPartway = true
+	if !r.hasFirstInRun(keys) {
+		t.Error("an asset with no running balance in a partway run is first in the run")
+	}
+
+	earlier := *tbStatement(1, 10, 0)
+	earlier.BlockNumber = tbBlock - 5
+	r.runningFromCache([]types.Statement{earlier})
+	if r.hasFirstInRun(keys) {
+		t.Error("an asset with a running balance is not first in the run")
+	}
+	if !r.hasFirstInRun([]assetHolder{tbKey(), newAssetHolderKey(tbOther, tbHolder)}) {
+		t.Error("one new asset in the block is enough")
+	}
+}
+
+// In a partway run, a cached block holding an asset's first block in the run is not read.
+func TestFirstInRunBlockNotReadFromCache(t *testing.T) {
+	r := tbReconciler()
+	r.Opts.StartsPartway = true
+	r.Connection = memConnection(t, true)
+	const bn = base.Blknum(3000)
+	if err := r.statementsToCache(bn, tbTimestamp, []types.Statement{*tbStatement(0, 50, 0)}); err != nil {
+		t.Fatal(err)
+	}
+
+	if pb := r.newPendingBlock(tbTimedNode(bn, 0)); pb.fromCache {
+		t.Error("read the asset's first block in a partway run from the cache")
+	}
+
+	earlier := *tbStatement(1, 10, 0)
+	earlier.BlockNumber = tbBlock - 5
+	r.runningFromCache([]types.Statement{earlier})
+	// the read above drained the in-memory item, so write it again
+	if err := r.statementsToCache(bn, tbTimestamp, []types.Statement{*tbStatement(0, 50, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	if pb := r.newPendingBlock(tbTimedNode(bn, 0)); !pb.fromCache {
+		t.Error("did not read a later block from the cache")
+	}
+}
+
+// Which assets a block is worked out for, for the three runs of #4194 (decision 2, design C):
+// --asset without the cache works out only that asset; --asset with the cache works out every
+// asset, so the cache holds whole blocks; a normal run works out every asset either way.
+func TestWhichAssetsAreBuilt(t *testing.T) {
+	tests := []struct {
+		name     string
+		filters  []base.Address
+		cacheOn  bool
+		buildAll bool
+		want     []base.Address
+	}{
+		{"--asset, cache off", []base.Address{tbAsset}, false, false, []base.Address{tbAsset}},
+		{"--asset, cache on", []base.Address{tbAsset}, true, true, nil},
+		{"normal, cache on", nil, true, false, nil},
+	}
+	for _, tt := range tests {
+		r := tbReconciler()
+		r.Opts.AssetFilters = tt.filters
+		r.Connection = memConnection(t, tt.cacheOn)
+		pb := r.newPendingBlock(tbTimedNode(4000, 0))
+		if pb.buildAll != tt.buildAll {
+			t.Errorf("%s: buildAll = %v, want %v", tt.name, pb.buildAll, tt.buildAll)
+		}
+		if got := r.buildFilters(pb); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: buildFilters = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+
+	// Outside of statements there is no block: only the assets asked for.
+	r := tbReconciler()
+	r.Opts.AssetFilters = []base.Address{tbAsset}
+	if got := r.buildFilters(nil); !slices.Equal(got, []base.Address{tbAsset}) {
+		t.Errorf("no block: buildFilters = %v, want only the asset asked for", got)
+	}
+
+	// --fourbytes and --reverted leave transactions out, so nothing is worked out to be cached.
+	r.Connection = memConnection(t, true)
+	r.Opts.NoCacheWrite = true
+	if pb := r.newPendingBlock(tbTimedNode(4000, 0)); pb.buildAll {
+		t.Error("buildAll in a run that may leave transactions out")
+	}
+}
+
+// Only the assets asked for come back; all of them when none were.
+func TestAskedFor(t *testing.T) {
+	stmts := []types.Statement{*tbStatement(1, 1, 0), *tbStatement(2, 2, 0)}
+	stmts[1].Asset = tbOther
+
+	r := tbReconciler()
+	if got := r.askedFor(stmts); len(got) != 2 {
+		t.Errorf("no filter: got %d statements, want 2", len(got))
+	}
+	r.Opts.AssetFilters = []base.Address{tbOther}
+	if got := r.askedFor(stmts); len(got) != 1 || got[0].Asset != tbOther {
+		t.Errorf("filter: got %v, want only the asset asked for", got)
+	}
+}
+
+// tbTimedNode is a transaction alone in its list, in block bn, with a timestamp old enough to be
+// final.
+func tbTimedNode(bn base.Blknum, txid base.Txnum) *types.AppNode[types.Transaction] {
+	trans := &types.Transaction{BlockNumber: bn, TransactionIndex: txid, Timestamp: tbTimestamp}
+	app := &types.NodeAppearance{BlockNumber: bn, TransactionIndex: txid}
+	return types.NewAppNode(app, trans)
 }

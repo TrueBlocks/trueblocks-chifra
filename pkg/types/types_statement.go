@@ -17,7 +17,6 @@ import (
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
-	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/cache"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/version"
 )
@@ -267,7 +266,7 @@ func (s *Statement) Date() string {
 }
 
 func (s *StatementGroup) CacheLocations() (string, string, string) {
-	paddedId := fmt.Sprintf("%s-%s-%09d-%05d", s.Holder.Hex()[2:], s.Asset.Hex()[2:], s.BlockNumber, s.TransactionIndex)
+	paddedId := fmt.Sprintf("%s-%09d", s.Holder.Hex()[2:], s.BlockNumber)
 	parts := make([]string, 3)
 	parts[0] = paddedId[:2]
 	parts[1] = paddedId[2:4]
@@ -277,18 +276,10 @@ func (s *StatementGroup) CacheLocations() (string, string, string) {
 	return directory, paddedId, "bin"
 }
 
-// StaleBefore returns this type's stale rule (stale_before in its class definition): a saved copy
-// written by a version before the first value, for a block at or after the fork named by the
-// second, is thrown away and fetched again. The third value is this copy's block.
-func (s *StatementGroup) StaleBefore() (string, string, base.Blknum) {
-	return "6.8.0", "dencun", s.BlockNumber
-}
-
 type StatementGroup struct {
 	BlockNumber      base.Blknum
 	TransactionIndex base.Txnum
 	Holder           base.Address
-	Asset            base.Address
 	Statements       []Statement
 }
 
@@ -307,13 +298,6 @@ func (s *StatementGroup) UnmarshalCache(fileVersion uint64, reader io.Reader) (e
 func (s *StatementGroup) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	// EXISTING_CODE
-	// Statements for rewards and withdrawals (99999 ... 99995) written by 6.9.4 or earlier were
-	// built from a stand-in that may have belonged to another address paid in the same block, or
-	// that miscounted (#4087, #4089, #4222). They are removed and rebuilt (#4229).
-	vRewardStandIn := version.NewVersion("6.9.4")
-	if s.TransactionIndex >= WithdrawalAmt && s.TransactionIndex <= BlockReward && !(fileVersion > vRewardStandIn.Uint64()) {
-		return cache.ErrIncompatibleVersion
-	}
 	// EXISTING_CODE
 	return nil
 }

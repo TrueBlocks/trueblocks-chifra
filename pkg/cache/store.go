@@ -181,11 +181,6 @@ func (s *Store) Remove(value Locator) error {
 }
 
 func (s *Store) Decache(locators []Locator, procFunc, skipFunc func(*locations.ItemInfo) bool) error {
-	// TODO: The statements cache is unique in that it will store multiple versions of a statement
-	// TODO: file for the same holder address. If there is no filter when the cache is created,
-	// TODO: the cache will store the statements at holder-0-bn-txid. If there is a filter, it will
-	// TODO: store at holder-asset-bn-txid. The code that calls this code will only send in the
-	// TODO: first version leaving all others in place.
 	for _, locator := range locators {
 		if stats, err := s.Stat(locator); err != nil {
 			// many locations will not have been cached, but we want to report
@@ -221,19 +216,17 @@ func (s *Store) SetEnabledKinds(kinds map[walk.CacheType]bool) {
 	s.enabledMap = kinds
 }
 
+// WillWrite says whether WriteToStore would write an item of this kind for a block with this
+// timestamp: the store is there and on, the kind is enabled, and the block is final. A caller
+// that does extra work only to cache it asks this first (statements, #4194).
+func (s *Store) WillWrite(cacheType walk.CacheType, ts base.Timestamp) bool {
+	return s != nil && s.Enabled() && s.enabledMap[cacheType] && s.IsFinal(ts)
+}
+
 // WriteToStore handles caching of any data type that implements the Locator interface. Precondition: Caller
 // must ensure caching is enabled and provide all conditions (e.g., isFinal, isWritable).
 func (s *Store) WriteToStore(data Locator, cacheType walk.CacheType, ts base.Timestamp, conditions ...bool) error {
-	if s == nil {
-		return nil
-	}
-	if !s.Enabled() {
-		return nil
-	}
-	if !s.enabledMap[cacheType] {
-		return nil
-	}
-	if !s.IsFinal(ts) {
+	if !s.WillWrite(cacheType, ts) {
 		return nil
 	}
 	for _, cond := range conditions {

@@ -4,7 +4,6 @@
 package ledger
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 
@@ -20,7 +19,9 @@ var testAddr = base.HexToAddress("0x1234")
 var testAsset = base.HexToAddress("0x6b175474e89094c44da98b954eedeac495271d0f")
 
 // -----------------------------------------------------------------
-func setupTest(t *testing.T, assetFilters []base.Address) (*Reconciler, *types.Transaction, []types.Statement) {
+// setupTest gives a reconciler on an in-memory cache (the connection asks the node for the latest
+// block) and two statements, ETH and DAI, in two transactions of block 100.
+func setupTest(t *testing.T, assetFilters []base.Address) (*Reconciler, []types.Statement) {
 	_ = t
 	conn := rpc.TestConnection("mainnet", true, map[walk.CacheType]bool{walk.Cache_Statements: true})
 	r := &Reconciler{
@@ -28,52 +29,35 @@ func setupTest(t *testing.T, assetFilters []base.Address) (*Reconciler, *types.T
 		Connection: conn,
 	}
 
-	trans := &types.Transaction{
-		BlockNumber:      100,
-		TransactionIndex: 5,
-	}
-
 	expectedStmts := []types.Statement{
-		{Asset: base.FAKE_ETH_ADDRESS, AmountIn: *base.NewWeiStr("10"), BlockNumber: trans.BlockNumber, TransactionIndex: trans.TransactionIndex},
-		{Asset: testAsset, AmountIn: *base.NewWeiStr("20"), BlockNumber: trans.BlockNumber, TransactionIndex: trans.TransactionIndex},
+		{Asset: base.FAKE_ETH_ADDRESS, AmountIn: *base.NewWeiStr("10"), BlockNumber: 100, TransactionIndex: 5},
+		{Asset: testAsset, AmountIn: *base.NewWeiStr("20"), BlockNumber: 100, TransactionIndex: 6},
 	}
 
-	return r, trans, expectedStmts
+	return r, expectedStmts
 }
 
 // -----------------------------------------------------------------
-func TestStatementsFromCache(t *testing.T) {
-	t.Run("No Filters, Cache Hit", func(t *testing.T) {
-		r, trans, expectedStmts := setupTest(t, nil)
-
-		sg := &types.StatementGroup{
-			Holder:           r.Opts.AccountFor,
-			Asset:            base.ZeroAddr,
-			BlockNumber:      trans.BlockNumber,
-			TransactionIndex: trans.TransactionIndex,
-			Statements:       expectedStmts,
-		}
-		if err := r.Connection.WriteToCache(sg, walk.Cache_Statements, 1234567890); err != nil {
-			t.Fatalf("failed to write to cache: %v", err)
+// A block is cached as one file (#4194): every asset and transaction, read back in order.
+func TestStatementsCacheByBlock(t *testing.T) {
+	t.Run("Cache Hit", func(t *testing.T) {
+		r, expectedStmts := setupTest(t, nil)
+		if err := r.statementsToCache(100, 1234567890, expectedStmts); err != nil {
+			t.Fatalf("failed to cache statements: %v", err)
 		}
 
-		stmts, ok := r.statementsFromCache(trans)
+		stmts, ok := r.statementsFromCache(100)
 		if !ok {
-			t.Error("expected cache hit (ok = true)")
-		}
-		for i := range stmts {
-			stmts[i].Transaction = nil
-			stmts[i].Log = nil
+			t.Fatal("expected cache hit (ok = true)")
 		}
 		if diff := deep.Equal(stmts, expectedStmts); diff != nil {
 			t.Errorf("statements mismatch:\n%s", strings.Join(diff, "\n"))
 		}
 	})
 
-	t.Run("No Filters, Cache Miss", func(t *testing.T) {
-		r, trans, _ := setupTest(t, nil)
-
-		stmts, ok := r.statementsFromCache(trans)
+	t.Run("Cache Miss", func(t *testing.T) {
+		r, _ := setupTest(t, nil)
+		stmts, ok := r.statementsFromCache(100)
 		if ok {
 			t.Error("expected cache miss (ok = false)")
 		}
@@ -82,170 +66,17 @@ func TestStatementsFromCache(t *testing.T) {
 		}
 	})
 
-	t.Run("With Filters, All Assets in Cache", func(t *testing.T) {
-		assetFilters := []base.Address{base.FAKE_ETH_ADDRESS, testAsset}
-		r, trans, _ := setupTest(t, assetFilters)
-
-		sgETH := &types.StatementGroup{
-			Holder:           r.Opts.AccountFor,
-			Asset:            base.FAKE_ETH_ADDRESS,
-			BlockNumber:      trans.BlockNumber,
-			TransactionIndex: trans.TransactionIndex,
-			Statements:       []types.Statement{{Asset: base.FAKE_ETH_ADDRESS, AmountIn: *base.NewWeiStr("10")}},
+	t.Run("A filtered run reads the whole block and keeps its assets", func(t *testing.T) {
+		r, expectedStmts := setupTest(t, []base.Address{testAsset})
+		if err := r.statementsToCache(100, 1234567890, expectedStmts); err != nil {
+			t.Fatalf("failed to cache statements: %v", err)
 		}
-		if err := r.Connection.WriteToCache(sgETH, walk.Cache_Statements, 1234567890); err != nil {
-			t.Fatalf("failed to write ETH to cache: %v", err)
-		}
-
-		sgTest := &types.StatementGroup{
-			Holder:           r.Opts.AccountFor,
-			Asset:            testAsset,
-			BlockNumber:      trans.BlockNumber,
-			TransactionIndex: trans.TransactionIndex,
-			Statements:       []types.Statement{{Asset: testAsset, AmountIn: *base.NewWeiStr("20")}},
-		}
-		if err := r.Connection.WriteToCache(sgTest, walk.Cache_Statements, 1234567890); err != nil {
-			t.Fatalf("failed to write test asset to cache: %v", err)
-		}
-
-		stmts, ok := r.statementsFromCache(trans)
+		stmts, ok := r.statementsFromCache(100)
 		if !ok {
-			t.Error("expected cache hit (ok = true)")
+			t.Fatal("expected cache hit (ok = true)")
 		}
-		for i := range stmts {
-			stmts[i].Transaction = nil
-			stmts[i].Log = nil
-		}
-		expectedStmts := []types.Statement{
-			{Asset: base.FAKE_ETH_ADDRESS, AmountIn: *base.NewWeiStr("10")},
-			{Asset: testAsset, AmountIn: *base.NewWeiStr("20")},
-		}
-		if diff := deep.Equal(stmts, expectedStmts); diff != nil {
-			t.Errorf("statements mismatch:\n%s", strings.Join(diff, "\n"))
-		}
-	})
-
-	t.Run("With Filters, Partial Cache Miss", func(t *testing.T) {
-		assetFilters := []base.Address{base.FAKE_ETH_ADDRESS, testAsset}
-		r, trans, _ := setupTest(t, assetFilters)
-
-		sgETH := &types.StatementGroup{
-			Holder:           r.Opts.AccountFor,
-			Asset:            base.FAKE_ETH_ADDRESS,
-			BlockNumber:      trans.BlockNumber,
-			TransactionIndex: trans.TransactionIndex,
-			Statements:       []types.Statement{{Asset: base.FAKE_ETH_ADDRESS, AmountIn: *base.NewWeiStr("10")}},
-		}
-		if err := r.Connection.WriteToCache(sgETH, walk.Cache_Statements, 1234567890); err != nil {
-			t.Fatalf("failed to write to cache: %v", err)
-		}
-
-		stmts, ok := r.statementsFromCache(trans)
-		if ok {
-			t.Error("expected cache miss (ok = false) due to partial coverage")
-		}
-		for i := range stmts {
-			stmts[i].Transaction = nil
-			stmts[i].Log = nil
-		}
-		if stmts != nil {
-			t.Errorf("expected nil statements, got: %v", stmts)
-		}
-	})
-}
-
-// -----------------------------------------------------------------
-func TestStatementsToCache(t *testing.T) {
-	t.Run("No Filters", func(t *testing.T) {
-		r, trans, stmts := setupTest(t, nil)
-
-		if err := r.statementsToCache(trans, stmts); err != nil {
-			t.Fatalf("failed to cache statements: %v", err)
-		}
-
-		sg := &types.StatementGroup{
-			Holder:           r.Opts.AccountFor,
-			Asset:            base.ZeroAddr,
-			BlockNumber:      trans.BlockNumber,
-			TransactionIndex: trans.TransactionIndex,
-		}
-		if err := r.Connection.ReadFromCache(sg); err != nil {
-			t.Fatalf("failed to read from cache: %v", err)
-		}
-		if !reflect.DeepEqual(sg.Statements, stmts) {
-			t.Errorf("statements mismatch:\n got: %v\n want: %v", sg.Statements, stmts)
-		}
-	})
-
-	t.Run("With Filters", func(t *testing.T) {
-		assetFilters := []base.Address{base.FAKE_ETH_ADDRESS, testAsset}
-		r, trans, _ := setupTest(t, assetFilters)
-
-		stmts := []types.Statement{
-			{Asset: base.FAKE_ETH_ADDRESS, AmountIn: *base.NewWeiStr("10")},
-			{Asset: testAsset, AmountIn: *base.NewWeiStr("20")},
-		}
-
-		if err := r.statementsToCache(trans, stmts); err != nil {
-			t.Fatalf("failed to cache statements: %v", err)
-		}
-
-		for _, asset := range assetFilters {
-			sg := &types.StatementGroup{
-				Holder:           r.Opts.AccountFor,
-				Asset:            asset,
-				BlockNumber:      trans.BlockNumber,
-				TransactionIndex: trans.TransactionIndex,
-			}
-			if err := r.Connection.ReadFromCache(sg); err != nil {
-				t.Fatalf("failed to read from cache for asset %s: %v", asset, err)
-			}
-			expected := []types.Statement{}
-			for _, stmt := range stmts {
-				if stmt.Asset == asset {
-					expected = append(expected, stmt)
-				}
-			}
-			if !reflect.DeepEqual(sg.Statements, expected) {
-				t.Errorf("statements for asset %s mismatch:\n got: %v\n want: %v", asset, sg.Statements, expected)
-			}
-		}
-	})
-
-	t.Run("With Filters, Some Assets Empty", func(t *testing.T) {
-		assetFilters := []base.Address{base.FAKE_ETH_ADDRESS, testAsset}
-		r, trans, _ := setupTest(t, assetFilters)
-
-		stmts := []types.Statement{
-			{Asset: base.FAKE_ETH_ADDRESS, AmountIn: *base.NewWeiStr("10")},
-		}
-
-		if err := r.statementsToCache(trans, stmts); err != nil {
-			t.Fatalf("failed to cache statements: %v", err)
-		}
-
-		for _, asset := range assetFilters {
-			sg := &types.StatementGroup{
-				Holder:           r.Opts.AccountFor,
-				Asset:            asset,
-				BlockNumber:      trans.BlockNumber,
-				TransactionIndex: trans.TransactionIndex,
-			}
-			err := r.Connection.ReadFromCache(sg)
-			switch asset {
-			case base.FAKE_ETH_ADDRESS:
-				if err != nil {
-					t.Fatalf("failed to read from cache for asset %s: %v", asset, err)
-				}
-				expected := []types.Statement{{Asset: base.FAKE_ETH_ADDRESS, AmountIn: *base.NewWeiStr("10")}}
-				if !reflect.DeepEqual(sg.Statements, expected) {
-					t.Errorf("statements for asset %s mismatch:\n got: %v\n want: %v", asset, sg.Statements, expected)
-				}
-			case testAsset:
-				if err == nil {
-					t.Errorf("expected cache miss for asset %s, but found statements: %v", asset, sg.Statements)
-				}
-			}
+		if got := r.askedFor(stmts); len(got) != 1 || got[0].Asset != testAsset {
+			t.Errorf("expected only the asset asked for, got: %v", got)
 		}
 	})
 }

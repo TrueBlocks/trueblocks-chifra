@@ -8,6 +8,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/index"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/ranges"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
@@ -88,6 +89,19 @@ func (mon *Monitor) ReadAndFilterAppearances(filt *types.AppearanceFilter, withC
 	mon.Close()
 
 	return apps, len(apps), nil
+}
+
+// AppearsBefore says whether the monitored address has an appearance in any block before bn.
+func (mon *Monitor) AppearsBefore(bn base.Blknum) (bool, error) {
+	if bn == 0 {
+		return false, nil
+	}
+	earlier := types.NewFilter(false, false, []string{}, ranges.BlockRange{First: 0, Last: bn - 1}, ranges.RecordRange{First: 0, Last: base.NOPOS})
+	_, cnt, err := mon.ReadAndFilterAppearances(earlier, false /* withCount */)
+	if err != nil {
+		return false, err
+	}
+	return cnt > 0, nil
 }
 
 // AsSliceOfItemMaps reads appearances from the monitor and returns them as batched maps

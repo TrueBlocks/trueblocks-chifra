@@ -22,15 +22,42 @@ type pendingItem struct {
 
 // -----------------------------------------------------------------
 // pendingBlock holds the account's transactions in one block until the block's last one has been
-// read. A block is read from the cache only if every one of its transactions is there; otherwise
-// the whole block is worked out fresh, so a block is never half cached and half fresh.
+// read. The block is cached as one file (#4194), so it comes either wholly from the cache or is
+// wholly worked out fresh, never half and half.
 type pendingBlock struct {
 	blockNumber base.Blknum
 	fromCache   bool
-	cached      map[base.Txnum][]types.Statement
+	cached      map[base.Txnum][]types.Statement // every asset's statements, by transaction
+	buildAll    bool                             // work out every asset, not only --asset (see newPendingBlock)
 	nodes       []*types.AppNode[types.Transaction]
 	items       []*pendingItem
 	balances    map[balanceOptions]*base.Wei
+}
+
+// -----------------------------------------------------------------
+// buildFilters are the assets a block is worked out for: every asset when it is to be cached, so
+// the cache only ever holds whole blocks, otherwise the ones asked for (--asset). pb is nil outside
+// of statements (--transfers, --assets), which work out only the ones asked for.
+func (r *Reconciler) buildFilters(pb *pendingBlock) []base.Address {
+	if pb != nil && pb.buildAll {
+		return nil
+	}
+	return r.Opts.AssetFilters
+}
+
+// -----------------------------------------------------------------
+// askedFor keeps the statements for the assets asked for (--asset); all of them if none were.
+func (r *Reconciler) askedFor(stmts []types.Statement) []types.Statement {
+	if !r.HasFilters() {
+		return stmts
+	}
+	ret := make([]types.Statement, 0, len(stmts))
+	for _, stmt := range stmts {
+		if types.IsAssetOfInterest(stmt.Asset, r.Opts.AssetFilters) {
+			ret = append(ret, stmt)
+		}
+	}
+	return ret
 }
 
 // -----------------------------------------------------------------
@@ -46,9 +73,11 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 	pb := r.pending
 
 	if pb.fromCache {
-		stmts := pb.cached[trans.TransactionIndex]
+		all := pb.cached[trans.TransactionIndex]
+		// every asset's running balance moves on, as if the block had been worked out fresh
+		r.runningFromCache(all)
+		stmts := r.askedFor(all)
 		logger.TestLog(true, fmt.Sprintf("Found %d statements in cache for %s", len(stmts), trans.Hash.Hex()))
-		r.runningFromCache(stmts)
 		if node.IsLastInBlock() {
 			r.pending = nil
 		}
@@ -79,25 +108,65 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 }
 
 // -----------------------------------------------------------------
-// newPendingBlock starts a block at its first transaction. It reads every transaction of the
-// block that is in this batch from the cache; the block comes from the cache only if all of them
-// are there.
+// newPendingBlock starts a block at its first transaction. The block comes from the cache if its
+// file is there, unless it holds an asset's first block in a run that starts partway (see
+// hasFirstInRun). Otherwise it is worked out fresh: for every asset if it will be cached, else
+// only for the assets asked for. On a miss, the files older versions kept for the block's
+// transactions are removed.
 func (r *Reconciler) newPendingBlock(node *types.AppNode[types.Transaction]) *pendingBlock {
 	pb := &pendingBlock{
 		blockNumber: node.Data().BlockNumber,
 		cached:      make(map[base.Txnum][]types.Statement),
 		balances:    make(map[balanceOptions]*base.Wei),
 	}
+
+	nodes := make([]*types.AppNode[types.Transaction], 0, 4)
 	for n := node; n != nil && n.CurBlock() == node.CurBlock(); n = n.Next() {
-		stmts, found := r.statementsFromCache(n.Data())
-		if !found {
-			pb.cached = make(map[base.Txnum][]types.Statement)
-			return pb
-		}
-		pb.cached[n.Data().TransactionIndex] = stmts
+		nodes = append(nodes, n)
 	}
-	pb.fromCache = true
+
+	if stmts, found := r.statementsFromCache(pb.blockNumber); !found {
+		txids := make([]base.Txnum, 0, len(nodes))
+		for _, n := range nodes {
+			txids = append(txids, n.Data().TransactionIndex)
+		}
+		r.removeOldStatements(pb.blockNumber, txids)
+
+	} else if keys := statementKeys(stmts); r.hasFirstInRun(keys) {
+		// a block holding an asset's first block in a run that starts partway is built fresh
+
+	} else {
+		byTx := make(map[base.Txnum][]types.Statement)
+		for _, stmt := range stmts {
+			byTx[stmt.TransactionIndex] = append(byTx[stmt.TransactionIndex], stmt)
+		}
+		for _, n := range nodes {
+			trans := n.Data()
+			txStmts := byTx[trans.TransactionIndex]
+			r.attachPointers(trans, txStmts)
+			pb.cached[trans.TransactionIndex] = txStmts
+		}
+		pb.fromCache = true
+		return pb
+	}
+
+	pb.buildAll = r.HasFilters() && r.mayWriteBlock(node.Data().Timestamp)
 	return pb
+}
+
+// -----------------------------------------------------------------
+// statementKeys lists the asset and holder of each statement, once each, in order.
+func statementKeys(stmts []types.Statement) []assetHolder {
+	seen := make(map[assetHolder]bool)
+	keys := make([]assetHolder, 0, len(stmts))
+	for _, stmt := range stmts {
+		key := newAssetHolderKey(stmt.Asset, stmt.AccountedFor)
+		if !seen[key] {
+			seen[key] = true
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 // -----------------------------------------------------------------
@@ -155,8 +224,9 @@ func (r *Reconciler) holdStatements(node *types.AppNode[types.Transaction], pb *
 
 // -----------------------------------------------------------------
 // settleBlock settles each asset's group of statements in the block, then decides which
-// statements are kept (material), and only then caches each transaction's kept statements. The
-// statements come back in the order they were made: transaction by transaction, ETH first.
+// statements are kept (material), and only then caches the block's kept statements, every asset,
+// in one file (#4194). It returns the kept statements for the assets asked for (--asset), in the
+// order they were made: transaction by transaction, ETH first.
 func (r *Reconciler) settleBlock(pb *pendingBlock) ([]types.Statement, error) {
 	logger.TestLog(true, "")
 	logger.TestLog(true, fmt.Sprintf("~~~ Settling block %d: %d statements in %d transactions ~~~", pb.blockNumber, len(pb.items), len(pb.nodes)))
@@ -173,36 +243,41 @@ func (r *Reconciler) settleBlock(pb *pendingBlock) ([]types.Statement, error) {
 		}
 		groups[key] = append(groups[key], it)
 	}
+	// asked before settling, which moves every group's running balance on
+	firstInRun := r.hasFirstInRun(order)
 	for _, key := range order {
 		if err := r.settleGroup(key, groups[key], pb.balances); err != nil {
 			return nil, err
 		}
 	}
 
+	kept := make([]types.Statement, 0, len(pb.items))
 	results := make([]types.Statement, 0, len(pb.items))
-	byTx := make(map[base.Txnum][]types.Statement)
 	for _, it := range pb.items {
 		stmt := it.stmt
+		asked := types.IsAssetOfInterest(stmt.Asset, r.Opts.AssetFilters)
 		stmt.SpotPrice, stmt.PriceSource, _ = pricing.PriceUsd(r.Connection, stmt)
-		if r.ShowDebugging {
+		if r.ShowDebugging && asked {
 			stmt.DebugStatement(it.node)
 		}
 		if !stmt.IsMaterial() {
-			logger.TestLog(true, "Statement was not material:", stmt.Asset.Hex(), fmt.Sprintf("%d.%d", stmt.BlockNumber, stmt.TransactionIndex))
+			if asked {
+				logger.TestLog(true, "Statement was not material:", stmt.Asset.Hex(), fmt.Sprintf("%d.%d", stmt.BlockNumber, stmt.TransactionIndex))
+			}
 			continue
 		}
-		reportProgress(stmt, true)
-		byTx[stmt.TransactionIndex] = append(byTx[stmt.TransactionIndex], *stmt)
-		results = append(results, *stmt)
+		kept = append(kept, *stmt)
+		if asked {
+			reportProgress(stmt, true)
+			results = append(results, *stmt)
+		}
 	}
 
-	for _, n := range pb.nodes {
-		trans := n.Data()
-		stmts := byTx[trans.TransactionIndex]
-		if stmts == nil {
-			stmts = make([]types.Statement, 0)
-		}
-		if err := r.statementsToCache(trans, stmts); err != nil {
+	// Only a block worked out for every asset is whole enough to cache, and a block holding an
+	// asset's first block in a run that starts partway is never cached.
+	whole := !r.HasFilters() || pb.buildAll
+	if len(pb.nodes) > 0 && whole && !firstInRun && r.mayWriteBlock(pb.nodes[0].Data().Timestamp) {
+		if err := r.statementsToCache(pb.blockNumber, pb.nodes[0].Data().Timestamp, kept); err != nil {
 			return results, err
 		}
 	}

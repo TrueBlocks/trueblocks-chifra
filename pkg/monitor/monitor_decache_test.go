@@ -28,6 +28,12 @@ func TestFileInRange(t *testing.T) {
 		{name("000000001"), full, true},
 		{"not-a-statement.bin", narrow, false},
 		{"not-a-statement.bin", full, true},
+		// one file per holder and block since #4194; the names above are the older ones
+		{"f503017d7baf7fbc0fff7492b751025c6a78179b-012704455.bin", narrow, false},
+		{"f503017d7baf7fbc0fff7492b751025c6a78179b-012704456.bin", narrow, true},
+		{"f503017d7baf7fbc0fff7492b751025c6a78179b-012705893.bin", narrow, true},
+		{"f503017d7baf7fbc0fff7492b751025c6a78179b-012705894.bin", narrow, false},
+		{"f503017d7baf7fbc0fff7492b751025c6a78179b-0-012705000-00003.bin", narrow, true},
 	}
 	for _, tt := range tests {
 		if got := fileInRange(walk.Cache_Statements, tt.file, tt.br); got != tt.want {

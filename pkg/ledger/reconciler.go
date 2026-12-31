@@ -21,6 +21,13 @@ type ReconcilerOptions struct {
 	Reversed     bool
 	AssetFilters []base.Address
 	AppFilters   *types.AppearanceFilter
+	// StartsPartway is true when the run starts after the account's first appearance. In such a
+	// run an asset's first block has no balance carried in, so it is never read from or written
+	// to the statements cache (#4194).
+	StartsPartway bool
+	// NoCacheWrite is true when the run may drop some of the account's transactions in a block
+	// (--fourbytes, --reverted), so no block it works out is complete enough to cache.
+	NoCacheWrite bool
 }
 
 // -----------------------------------------------------------------

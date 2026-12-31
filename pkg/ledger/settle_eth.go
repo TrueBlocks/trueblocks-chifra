@@ -35,7 +35,7 @@ type ethMark struct {
 // where tracing stopped. --traces sees them; with --traces this check is skipped, as it is in
 // reverse order and when ETH is filtered out.
 func (r *Reconciler) settleEth(pb *pendingBlock) error {
-	if r.Opts.UseTraces || r.Opts.Reversed || !types.IsAssetOfInterest(base.FAKE_ETH_ADDRESS, r.Opts.AssetFilters) {
+	if r.Opts.UseTraces || r.Opts.Reversed || !types.IsAssetOfInterest(base.FAKE_ETH_ADDRESS, r.buildFilters(pb)) {
 		return nil
 	}
 
@@ -165,7 +165,7 @@ func (r *Reconciler) readQuietBalance(bn base.Blknum, which string) (*base.Wei, 
 // nor the ETH statements need a round trip per balance. It runs when a block is worked out fresh
 // and its balances are not already fetched; cached blocks fetch nothing.
 func (r *Reconciler) prefetchEth(node *types.AppNode[types.Transaction]) {
-	if !types.IsAssetOfInterest(base.FAKE_ETH_ADDRESS, r.Opts.AssetFilters) {
+	if !types.IsAssetOfInterest(base.FAKE_ETH_ADDRESS, r.buildFilters(r.pending)) {
 		return
 	}
 	if _, ok := r.ethBal[node.CurBlock()]; ok {

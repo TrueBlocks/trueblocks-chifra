@@ -12,7 +12,7 @@ import (
 // configuration and applies filters to determine material transfers.
 func (r *Reconciler) getUnreconciledTransfers(trans *types.Transaction) ([]*types.Transfer, []*types.Transfer, error) {
 	var ethTransfers, tokenTransfers []*types.Transfer
-	if types.IsAssetOfInterest(base.FAKE_ETH_ADDRESS, r.Opts.AssetFilters) {
+	if types.IsAssetOfInterest(base.FAKE_ETH_ADDRESS, r.buildFilters(r.pending)) {
 		var xfr *types.Transfer
 		if r.Opts.UseTraces {
 			traceReq := rpc.TxTracesOf(trans, rpc.HideAttack)
@@ -36,7 +36,7 @@ func (r *Reconciler) getUnreconciledTransfers(trans *types.Transaction) ([]*type
 	}
 
 	if trans.Receipt != nil {
-		if logXfrs, err := trans.Receipt.ToTranfers(r.Opts.AccountFor, r.Opts.AssetFilters, r.Opts.AppFilters, r.isToken, r.isNft); err != nil {
+		if logXfrs, err := trans.Receipt.ToTranfers(r.Opts.AccountFor, r.buildFilters(r.pending), r.Opts.AppFilters, r.isToken, r.isNft); err != nil {
 			return nil, nil, err
 		} else {
 			for _, logXfr := range logXfrs {

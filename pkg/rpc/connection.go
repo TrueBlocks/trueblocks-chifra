@@ -79,3 +79,16 @@ func (conn *Connection) WriteToCache(data cache.Locator, cacheType walk.CacheTyp
 	}
 	return conn.Store.WriteToStore(data, cacheType, ts, conditions...)
 }
+
+// WillWriteToCache says whether WriteToCache would write an item of this kind for a block with
+// this timestamp.
+func (conn *Connection) WillWriteToCache(cacheType walk.CacheType, ts base.Timestamp) bool {
+	return conn.Store.WillWrite(cacheType, ts)
+}
+
+// RemoveFromCache removes an item from the cache, if it is there. Errors are ignored.
+func (conn *Connection) RemoveFromCache(value cache.Locator) {
+	if conn.Store != nil {
+		_ = conn.Store.Remove(value)
+	}
+}
