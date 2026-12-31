@@ -307,25 +307,12 @@ func (s *StatementGroup) UnmarshalCache(fileVersion uint64, reader io.Reader) (e
 func (s *StatementGroup) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	// EXISTING_CODE
-	// An empty group for a withdrawal, written by 6.8.0 or earlier, hides the withdrawal (#4087)
-	vWithdrawalAmt := version.NewVersion("6.8.0")
-	if s.TransactionIndex == WithdrawalAmt && len(s.Statements) == 0 && !(fileVersion > vWithdrawalAmt.Uint64()) {
+	// Statements for rewards and withdrawals (99999 ... 99995) written by 6.9.4 or earlier were
+	// built from a stand-in that may have belonged to another address paid in the same block, or
+	// that miscounted (#4087, #4089, #4222). They are removed and rebuilt (#4229).
+	vRewardStandIn := version.NewVersion("6.9.4")
+	if s.TransactionIndex >= WithdrawalAmt && s.TransactionIndex <= BlockReward && !(fileVersion > vRewardStandIn.Uint64()) {
 		return cache.ErrIncompatibleVersion
-	}
-	// Statements for block and uncle rewards written by 6.8.0 or earlier counted the burned base fee as income (#4089)
-	vRewardFee := version.NewVersion("6.8.0")
-	if (s.TransactionIndex == BlockReward || s.TransactionIndex == UncleReward) && !(fileVersion > vRewardFee.Uint64()) {
-		return cache.ErrIncompatibleVersion
-	}
-	// Statements for an uncle reward carry only the uncle reward. Ones that also carry the block,
-	// nephew or fee reward were written before #4222 and count them twice.
-	if s.TransactionIndex == UncleReward {
-		for i := range s.Statements {
-			st := &s.Statements[i]
-			if !(st.MinerBaseRewardIn.IsZero() && st.MinerNephewRewardIn.IsZero() && st.MinerTxFeeIn.IsZero()) {
-				return cache.ErrIncompatibleVersion
-			}
-		}
 	}
 	// EXISTING_CODE
 	return nil

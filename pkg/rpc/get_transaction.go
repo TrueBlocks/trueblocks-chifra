@@ -89,29 +89,14 @@ func (conn *Connection) getTransactionByAppearance(app *types.Appearance, traceR
 			err = conn.WriteToCache(tx, walk.Cache_Transactions, blockTs)
 			return tx, err
 		}
-	} else if txid == types.BlockReward || txid == types.MisconfigReward || txid == types.ExternalReward {
-		if tx, err := conn.GetTransactionRewardByTypeAndApp(types.BlockReward, &theApp); err != nil {
+	} else if txid >= types.WithdrawalAmt && txid <= types.BlockReward {
+		// Rewards and withdrawals (99999 ... 99995): made from the block's payouts for
+		// this address and never cached, since the same appearance index holds a different
+		// stand-in for each address (#4229).
+		if block, err := conn.blockPayouts(bn, txid); err != nil {
 			return nil, err
 		} else {
-			tx.Timestamp = blockTs
-			err = conn.WriteToCache(tx, walk.Cache_Transactions, blockTs)
-			return tx, err
-		}
-	} else if txid == types.UncleReward {
-		if tx, err := conn.GetTransactionRewardByTypeAndApp(types.UncleReward, &theApp); err != nil {
-			return nil, err
-		} else {
-			tx.Timestamp = blockTs
-			err = conn.WriteToCache(tx, walk.Cache_Transactions, blockTs)
-			return tx, err
-		}
-	} else if txid == types.WithdrawalAmt {
-		if tx, err := conn.GetTransactionRewardByTypeAndApp(types.WithdrawalAmt, &theApp); err != nil {
-			return nil, err
-		} else {
-			tx.Timestamp = blockTs
-			err = conn.WriteToCache(tx, walk.Cache_Transactions, blockTs)
-			return tx, err
+			return types.RewardsFor(block, theApp.Address, txid)
 		}
 	}
 
@@ -215,107 +200,6 @@ func (conn *Connection) GetTransactionPrefundByApp(theApp *types.Appearance) (tx
 		}
 	}
 	return nil, errors.New("not found")
-}
-
-// TODO: This is not cross-chain correct nor does it work properly for post-merge
-
-func (conn *Connection) GetTransactionRewardByTypeAndApp(rt base.Txnum, theApp *types.Appearance) (*types.Transaction, error) {
-	if block, err := conn.GetBlockBodyByNumber(base.Blknum(theApp.BlockNumber)); err != nil {
-		return nil, err
-	} else {
-		if rt == types.WithdrawalAmt {
-			// A block may pay several withdrawals to the same address. They become one
-			// transaction whose value is their sum (in wei: converted from gwei when fetched).
-			value := base.NewWei(0)
-			for _, w := range block.Withdrawals {
-				if w.Address == theApp.Address {
-					value = new(base.Wei).Add(value, &w.Amount)
-				}
-			}
-			tx := &types.Transaction{
-				BlockNumber:      base.Blknum(theApp.BlockNumber),
-				TransactionIndex: base.Txnum(theApp.TransactionIndex),
-				BlockHash:        block.Hash,
-				Timestamp:        block.Timestamp,
-				From:             base.WithdrawalSender,
-				To:               theApp.Address,
-				Value:            *value,
-			}
-			return tx, nil
-		}
-
-		if uncles, err := conn.GetUncleBodiesByNumber(base.Blknum(theApp.BlockNumber)); err != nil {
-			return nil, err
-		} else {
-			var nephewReward = base.NewWei(0)
-			var feeReward = base.NewWei(0)
-			var uncleReward = base.NewWei(0)
-
-			sender := theApp.Address
-			bn := base.Blknum(theApp.BlockNumber)
-			blockReward := conn.getBlockReward(bn)
-			switch rt {
-			case types.BlockReward:
-				if block.Miner == theApp.Address {
-					sender = base.BlockRewardSender
-					nUncles := len(uncles)
-					if nUncles > 0 {
-						nephewReward = new(base.Wei).Mul(blockReward, base.NewWei(int64(nUncles)))
-						nephewReward = new(base.Wei).Div(nephewReward, base.NewWei(32))
-					}
-					for _, tx := range block.Transactions {
-						gp := base.NewWei(int64(tx.GasPrice))
-						gu := base.NewWei(int64(tx.Receipt.GasUsed))
-						income := new(base.Wei).Mul(gp, gu)
-						feeReward = new(base.Wei).Add(feeReward, income)
-					}
-					// Since London (EIP-1559) the base fee is burned, not paid to the miner (#4089)
-					burned := new(base.Wei).Mul(base.NewWei(int64(block.BaseFeePerGas)), base.NewWei(int64(block.GasUsed)))
-					feeReward = new(base.Wei).Sub(feeReward, burned)
-				} else {
-					blockReward = base.NewWei(0)
-				}
-			case types.UncleReward:
-				// An uncle up to six blocks back pays its miner (uncle + 8 - block) / 8 of the block
-				// reward (a depth-6 uncle in block 1002650 paid 1.25 ETH). An address may have mined
-				// more than one of the block's uncles, so their rewards add up.
-				for _, uncle := range uncles {
-					if uncle.Miner == theApp.Address {
-						sender = base.UncleRewardSender
-						if bn <= uncle.BlockNumber+6 {
-							diff := (uncle.BlockNumber + 8 - bn) // at least 2, since bn <= uncle + 6
-							reward := new(base.Wei).Mul(blockReward, base.NewWei(int64(diff)))
-							reward = new(base.Wei).Div(reward, base.NewWei(8))
-							uncleReward = new(base.Wei).Add(uncleReward, reward)
-						}
-					}
-				}
-				// The uncle appearance carries only the uncle reward. If the address also mined the
-				// block, its block appearance carries the block, nephew and fee rewards; counting them
-				// here too would count them twice (#4222).
-				blockReward = base.NewWei(0)
-			case types.NephewReward:
-				fallthrough
-			case types.TxFeeReward:
-				fallthrough
-			default:
-				return nil, errors.New("invalid reward type")
-			}
-
-			rewards, total := types.NewReward(blockReward, nephewReward, feeReward, uncleReward)
-			tx := &types.Transaction{
-				BlockNumber:      base.Blknum(theApp.BlockNumber),
-				TransactionIndex: base.Txnum(theApp.TransactionIndex),
-				BlockHash:        block.Hash,
-				Timestamp:        block.Timestamp,
-				From:             sender,
-				To:               theApp.Address,
-				Value:            total,
-				Rewards:          &rewards,
-			}
-			return tx, nil
-		}
-	}
 }
 
 // GetTransactionCountInBlock returns the number of transactions in a block

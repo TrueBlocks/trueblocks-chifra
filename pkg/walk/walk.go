@@ -38,6 +38,7 @@ const (
 	Cache_Traces
 	Cache_Transactions
 	Cache_Reverse
+	Cache_Payouts
 
 	Index_Bloom
 	Index_Final
@@ -50,6 +51,7 @@ const (
 )
 
 var cacheTypeToName = map[CacheType]string{
+	Cache_Payouts:      "payouts",
 	Cache_NotACache:    "unknown",
 	Cache_Abis:         "abis",
 	Cache_Monitors:     "monitors",
@@ -78,6 +80,7 @@ var cacheTypeToName = map[CacheType]string{
 
 // CacheTypeToFolder is a map of cache types to the folder name (also, it acts as the mode in chifra status)
 var CacheTypeToFolder = map[CacheType]string{
+	Cache_Payouts:      "payouts",
 	Cache_NotACache:    "unknown",
 	Cache_Abis:         "abis",
 	Cache_Monitors:     "monitors",
@@ -105,6 +108,7 @@ var CacheTypeToFolder = map[CacheType]string{
 }
 
 var CacheTypeToExt = map[CacheType]string{
+	Cache_Payouts:      "bin",
 	Cache_NotACache:    "unknown",
 	Cache_Abis:         "json",
 	Cache_Monitors:     "mon.bin",
@@ -168,6 +172,8 @@ func GetRootPathFromCacheType(chain string, cacheType CacheType) string {
 	case Cache_Receipts:
 		fallthrough
 	case Cache_Results:
+		fallthrough
+	case Cache_Payouts:
 		fallthrough
 	case Cache_Slurps:
 		fallthrough
@@ -277,6 +283,8 @@ func CacheTypesFromStringSlice(strs []string) []CacheType {
 				types = append(types, Cache_Receipts)
 			case "results":
 				types = append(types, Cache_Results)
+			case "payouts":
+				types = append(types, Cache_Payouts)
 			case "slurps":
 				types = append(types, Cache_Slurps)
 			case "state":
@@ -324,6 +332,7 @@ func CacheTypesFromStringSlice(strs []string) []CacheType {
 				types = append(types, Cache_Logs)
 				types = append(types, Cache_Receipts)
 				types = append(types, Cache_Results)
+				types = append(types, Cache_Payouts)
 				types = append(types, Cache_Slurps)
 				types = append(types, Cache_State)
 				types = append(types, Cache_Statements)

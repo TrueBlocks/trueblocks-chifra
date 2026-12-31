@@ -227,6 +227,7 @@ func (opts *BlocksOptions) getCaches() (caches map[walk.CacheType]bool) {
 	// EXISTING_CODE
 	caches = map[walk.CacheType]bool{
 		walk.Cache_Blocks:       !opts.Uncles,
+		walk.Cache_Payouts:      !opts.Uncles,
 		walk.Cache_Receipts:     !opts.Uncles,
 		walk.Cache_Transactions: opts.CacheTxs || opts.Uniq,
 		walk.Cache_Traces:       opts.CacheTraces || (opts.Globals.Cache && (opts.Traces || opts.Uniq)),

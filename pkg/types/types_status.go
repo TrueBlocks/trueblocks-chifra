@@ -303,6 +303,7 @@ func (s *Status) GetCaches(chain string, testMode bool, modeTypes []walk.CacheTy
 			walk.Cache_Logs,
 			walk.Cache_Receipts,
 			walk.Cache_Results,
+			walk.Cache_Payouts,
 			walk.Cache_Slurps,
 			walk.Cache_State,
 			walk.Cache_Statements,

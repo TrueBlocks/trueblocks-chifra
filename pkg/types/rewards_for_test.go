@@ -6,7 +6,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 )
 
-// Made-up blocks for RewardsFor (#4229). Amounts are small integers in wei so the sums are easy to read.
+// Made-up payouts for RewardsFor (#4229). Amounts are small integers in wei so the sums are easy to read.
 var (
 	rfMiner = base.HexToAddress("0x1111111111111111111111111111111111111111")
 	rfUncle = base.HexToAddress("0x2222222222222222222222222222222222222222")
@@ -20,12 +20,13 @@ func rfItem(addr base.Address, kind uint64, amount int64) RewardItem {
 	return RewardItem{Address: addr, Kind: kind, Amount: *base.NewWei(amount)}
 }
 
-func rfBlock(miner base.Address, rewards []RewardItem, withdrawals []Withdrawal) *LightBlock {
-	return &LightBlock{
+// rfBlock makes a group; the miner is named only to make the tables read like the blocks they stand for.
+func rfBlock(miner base.Address, rewards []RewardItem, withdrawals []Withdrawal) *Payouts {
+	_ = miner
+	return &Payouts{
 		BlockNumber: 1000,
 		Hash:        base.HexToHash("0xabcdef"),
 		Timestamp:   1500000000,
-		Miner:       miner,
 		Rewards:     rewards,
 		Withdrawals: withdrawals,
 	}
@@ -66,7 +67,7 @@ func TestRewardsFor(t *testing.T) {
 	type rw struct{ block, nephew, fee, uncle int64 }
 	tests := []struct {
 		name    string
-		block   *LightBlock
+		block   *Payouts
 		address base.Address
 		index   base.Txnum
 		from    base.Address

@@ -46,22 +46,13 @@ func TestBlockCache(t *testing.T) {
 	}
 }
 
-// A block's withdrawals come back from the cache with the block's number and timestamp, though
-// the cache does not keep a copy of either per withdrawal; its rewards list comes back too (#4229).
+// A block's withdrawals are not kept in its cache file: they live in the block's reward cache
+// group (#4229). A cached withdrawal holds no copy of its block's number or timestamp; the group
+// fills both on read, and keeps the rewards list.
 func TestBlockCacheWithdrawalsAndRewards(t *testing.T) {
 	w1 := Withdrawal{Address: base.HexToAddress("0x6193f68d97921f4765d72a3e6964fc990c59e0e5"), Amount: *base.NewWeiStr("4451500756000000000"), Index: 1, ValidatorIndex: 10, BlockNumber: 17034871, Timestamp: 1681338479}
 	w2 := Withdrawal{Address: base.HexToAddress("0x9d213de20afd12c56075137bcb68d0d386122a0c"), Amount: *base.NewWeiStr("4547643423000000000"), Index: 2, ValidatorIndex: 20, BlockNumber: 17034871, Timestamp: 1681338479}
-	expected := &LightBlock{
-		BlockNumber:  17034871,
-		Hash:         base.HexToHash("0x79990fd526c4751139a7a3afc7420cde1a1141b1920d2afd411858ecb4926a39"),
-		Miner:        base.HexToAddress("0xea674fdde714fd979de3edf0f56aa9716b898ec8"),
-		Timestamp:    1681338479,
-		Transactions: []string{},
-		Withdrawals:  []Withdrawal{w1, w2},
-		Rewards: []RewardItem{
-			{Address: base.HexToAddress("0xea674fdde714fd979de3edf0f56aa9716b898ec8"), Kind: RewardKindFee, Amount: *base.NewWei(12345)},
-		},
-	}
+	hash := base.HexToHash("0x79990fd526c4751139a7a3afc7420cde1a1141b1920d2afd411858ecb4926a39")
 
 	// The withdrawal's cache bytes do not depend on its block number or timestamp.
 	with, without := new(bytes.Buffer), new(bytes.Buffer)
@@ -81,14 +72,48 @@ func TestBlockCacheWithdrawalsAndRewards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Write(expected); err != nil {
+
+	// The block file comes back without withdrawals.
+	block := &LightBlock{
+		BlockNumber:  17034871,
+		Hash:         hash,
+		Timestamp:    1681338479,
+		Transactions: []string{},
+		Withdrawals:  []Withdrawal{w1, w2},
+	}
+	if err := store.Write(block); err != nil {
 		t.Fatal(err)
 	}
-	readBack := &LightBlock{BlockNumber: expected.BlockNumber}
-	if err := store.ReadFromStore(readBack); err != nil {
+	blockBack := &LightBlock{BlockNumber: block.BlockNumber}
+	if err := store.ReadFromStore(blockBack); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(expected, readBack) {
-		t.Fatalf("value mismatch: got %+v want %+v\n", readBack, expected)
+	if len(blockBack.Withdrawals) != 0 {
+		t.Fatalf("the block file holds %d withdrawals, want none", len(blockBack.Withdrawals))
+	}
+	blockBack.Withdrawals = block.Withdrawals
+	if !reflect.DeepEqual(block, blockBack) {
+		t.Fatalf("value mismatch: got %+v want %+v\n", blockBack, block)
+	}
+
+	// The group comes back whole, each withdrawal with the group's number and timestamp.
+	group := &Payouts{
+		BlockNumber: 17034871,
+		Hash:        hash,
+		Timestamp:   1681338479,
+		Withdrawals: []Withdrawal{w1, w2},
+		Rewards: []RewardItem{
+			{Address: base.HexToAddress("0xea674fdde714fd979de3edf0f56aa9716b898ec8"), Kind: RewardKindFee, Amount: *base.NewWei(12345)},
+		},
+	}
+	if err := store.Write(group); err != nil {
+		t.Fatal(err)
+	}
+	groupBack := &Payouts{BlockNumber: group.BlockNumber}
+	if err := store.ReadFromStore(groupBack); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(group, groupBack) {
+		t.Fatalf("value mismatch: got %+v want %+v\n", groupBack, group)
 	}
 }

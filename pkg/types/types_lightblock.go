@@ -34,7 +34,6 @@ type LightBlock struct {
 	Miner         base.Address     `json:"miner"`
 	MinerName     string           `json:"minerName,omitempty"`
 	ParentHash    base.Hash        `json:"parentHash"`
-	Rewards       []RewardItem     `json:"rewards,omitempty"`
 	Timestamp     base.Timestamp   `json:"timestamp"`
 	Transactions  []string         `json:"transactions"`
 	Uncles        []base.Hash      `json:"uncles,omitempty"`
@@ -220,15 +219,6 @@ func (s *LightBlock) MarshalCache(writer io.Writer) (err error) {
 		return err
 	}
 
-	// Rewards
-	rewards := make([]base.Marshaler, 0, len(s.Rewards))
-	for _, reward := range s.Rewards {
-		rewards = append(rewards, &reward)
-	}
-	if err = base.WriteValue(writer, rewards); err != nil {
-		return err
-	}
-
 	// Timestamp
 	if err = base.WriteValue(writer, s.Timestamp); err != nil {
 		return err
@@ -241,15 +231,6 @@ func (s *LightBlock) MarshalCache(writer io.Writer) (err error) {
 
 	// Uncles
 	if err = base.WriteValue(writer, s.Uncles); err != nil {
-		return err
-	}
-
-	// Withdrawals
-	withdrawals := make([]base.Marshaler, 0, len(s.Withdrawals))
-	for _, withdrawal := range s.Withdrawals {
-		withdrawals = append(withdrawals, &withdrawal)
-	}
-	if err = base.WriteValue(writer, withdrawals); err != nil {
 		return err
 	}
 
@@ -329,16 +310,6 @@ func (s *LightBlock) UnmarshalCache(fileVersion uint64, reader io.Reader) (err e
 		return err
 	}
 
-	// Rewards
-	vRewards := version.NewVersion("6.9.4")
-	if fileVersion > vRewards.Uint64() {
-		// Rewards
-		s.Rewards = make([]RewardItem, 0)
-		if err = base.ReadValue(reader, &s.Rewards, fileVersion); err != nil {
-			return err
-		}
-	}
-
 	// Timestamp
 	if err = base.ReadValue(reader, &s.Timestamp, fileVersion); err != nil {
 		return err
@@ -356,12 +327,6 @@ func (s *LightBlock) UnmarshalCache(fileVersion uint64, reader io.Reader) (err e
 		return err
 	}
 
-	// Withdrawals
-	s.Withdrawals = make([]Withdrawal, 0)
-	if err = base.ReadValue(reader, &s.Withdrawals, fileVersion); err != nil {
-		return err
-	}
-
 	return s.FinishUnmarshal(fileVersion)
 }
 
@@ -370,11 +335,6 @@ func (s *LightBlock) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
-	// Withdrawals do not keep their block's number and timestamp in the cache; they come from the block.
-	for i := range s.Withdrawals {
-		s.Withdrawals[i].BlockNumber = s.BlockNumber
-		s.Withdrawals[i].Timestamp = s.Timestamp
-	}
 	// EXISTING_CODE
 	return nil
 }

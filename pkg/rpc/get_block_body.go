@@ -19,7 +19,13 @@ func (conn *Connection) GetBlockBodyByNumber(bn base.Blknum) (types.Block, error
 	lightBlock := &types.LightBlock{
 		BlockNumber: bn,
 	}
+	withdrawals, haveWithdrawals := []types.Withdrawal(nil), false
 	if err := conn.ReadFromCache(lightBlock); err == nil {
+		withdrawals, haveWithdrawals = conn.cachedWithdrawals(bn)
+	}
+	if haveWithdrawals {
+		lightBlock.Withdrawals = withdrawals
+		var err error
 		// We need to fill in the actual transactions (from cache hopefully, but
 		// if not, then from the RPC)
 		transactions := make([]types.Transaction, 0, len(lightBlock.Transactions))
@@ -87,6 +93,7 @@ func (conn *Connection) GetBlockBodyByNumber(bn base.Blknum) (types.Block, error
 	}
 
 	err = conn.WriteToCache(block, walk.Cache_Blocks, block.Timestamp)
+	conn.writePayoutsIfMissing(block.BlockNumber, block.Hash, block.Timestamp, block.Withdrawals)
 	return *block, err
 }
 

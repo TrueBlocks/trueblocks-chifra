@@ -21,7 +21,10 @@ func (conn *Connection) GetBlockHeaderByNumber(bn base.Blknum) (types.LightBlock
 			BlockNumber: bn,
 		}
 		if err := conn.ReadFromCache(&block); err == nil {
-			return block, nil
+			if withdrawals, ok := conn.cachedWithdrawals(bn); ok {
+				block.Withdrawals = withdrawals
+				return block, nil
+			}
 		}
 	}
 
@@ -29,6 +32,7 @@ func (conn *Connection) GetBlockHeaderByNumber(bn base.Blknum) (types.LightBlock
 		return types.LightBlock{}, err
 	} else {
 		err = conn.WriteToCache(block, walk.Cache_Blocks, block.Timestamp)
+		conn.writePayoutsIfMissing(block.BlockNumber, block.Hash, block.Timestamp, block.Withdrawals)
 		return *block, err
 	}
 }

@@ -190,7 +190,8 @@ func ResetOptions(testMode bool) {
 func (opts *WhenOptions) getCaches() (caches map[walk.CacheType]bool) {
 	// EXISTING_CODE
 	caches = map[walk.CacheType]bool{
-		walk.Cache_Blocks: !opts.Timestamps,
+		walk.Cache_Blocks:  !opts.Timestamps,
+		walk.Cache_Payouts: !opts.Timestamps,
 	}
 	// EXISTING_CODE
 	return

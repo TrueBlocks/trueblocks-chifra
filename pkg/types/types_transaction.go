@@ -656,19 +656,10 @@ func (s *Transaction) FinishUnmarshal(fileVersion uint64) error {
 	_ = fileVersion
 	s.Calcs = nil
 	// EXISTING_CODE
-	// Withdrawal transactions written by 6.8.0 or earlier carry no value (#4087)
-	vWithdrawalAmt := version.NewVersion("6.8.0")
-	if s.TransactionIndex == WithdrawalAmt && !(fileVersion > vWithdrawalAmt.Uint64()) {
-		return cache.ErrIncompatibleVersion
-	}
-	// Block and uncle reward transactions written by 6.8.0 or earlier counted the burned base fee as income (#4089)
-	vRewardFee := version.NewVersion("6.8.0")
-	if (s.TransactionIndex == BlockReward || s.TransactionIndex == UncleReward) && !(fileVersion > vRewardFee.Uint64()) {
-		return cache.ErrIncompatibleVersion
-	}
-	// An uncle reward transaction carries only the uncle reward. One that also carries the block,
-	// nephew or fee reward was written before #4222 and counts them twice.
-	if s.TransactionIndex == UncleReward && s.Rewards != nil && !(s.Rewards.Block.IsZero() && s.Rewards.Nephew.IsZero() && s.Rewards.TxFee.IsZero()) {
+	// Reward and withdrawal stand-ins (99999 ... 99995) are no longer cached: one file per
+	// appearance index was shared by every address paid in the block (#4229). Any found was
+	// written by 6.9.4 or earlier (covering #4087, #4089 and #4222 too); it is removed.
+	if s.TransactionIndex >= WithdrawalAmt && s.TransactionIndex <= BlockReward {
 		return cache.ErrIncompatibleVersion
 	}
 	// EXISTING_CODE
