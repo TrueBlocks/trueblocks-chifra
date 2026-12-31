@@ -20,7 +20,7 @@ import (
 // Logs provides an interface to the command line chifra logs through the SDK.
 func Logs(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	logs.ResetOptions(sdkTestMode)
-	opts := logs.LogsFinishParseInternal(w, values)
+	opts := logs.LogsFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("logs", w, &opts.Globals)

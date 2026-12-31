@@ -20,7 +20,7 @@ import (
 // Config provides an interface to the command line chifra config through the SDK.
 func Config(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	config.ResetOptions(sdkTestMode)
-	opts := config.ConfigFinishParseInternal(w, values)
+	opts := config.ConfigFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("config", w, &opts.Globals)

@@ -20,7 +20,7 @@ import (
 // Scrape provides an interface to the command line chifra scrape through the SDK.
 func Scrape(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	scrape.ResetOptions(sdkTestMode)
-	opts := scrape.ScrapeFinishParseInternal(w, values)
+	opts := scrape.ScrapeFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("scrape", w, &opts.Globals)

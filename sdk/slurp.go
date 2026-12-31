@@ -20,7 +20,7 @@ import (
 // Slurp provides an interface to the command line chifra slurp through the SDK.
 func Slurp(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	slurp.ResetOptions(sdkTestMode)
-	opts := slurp.SlurpFinishParseInternal(w, values)
+	opts := slurp.SlurpFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("slurp", w, &opts.Globals)

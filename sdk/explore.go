@@ -20,7 +20,7 @@ import (
 // Explore provides an interface to the command line chifra explore through the SDK.
 func Explore(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	explore.ResetOptions(sdkTestMode)
-	opts := explore.ExploreFinishParseInternal(w, values)
+	opts := explore.ExploreFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("explore", w, &opts.Globals)

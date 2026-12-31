@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -518,4 +519,38 @@ func newTestStore(enabled bool, cacheType walk.CacheType, enabledMapValue bool, 
 		return nil, err
 	}
 	return store, nil
+}
+
+// A store turned off (testRunner's no_cache switch) misses every read, even of an item that is there,
+// and writes nothing.
+func TestStoreTurnedOff(t *testing.T) {
+	store, err := newTestStore(true, walk.Cache_Results, true, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	present := &testStoreData{Id: "turned-off-present", Value: "here"}
+	if err := store.WriteToStore(present, walk.Cache_Results, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	store.TurnOff()
+	if err := store.ReadFromStore(&testStoreData{Id: present.Id}); !errors.Is(err, locations.ErrNotFound) {
+		t.Errorf("read of a present item: err = %v, want not found", err)
+	}
+	if store.WillWrite(walk.Cache_Results, 0) {
+		t.Error("WillWrite = true, want false")
+	}
+	absent := &testStoreData{Id: "turned-off-absent", Value: "never"}
+	if err := store.WriteToStore(absent, walk.Cache_Results, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write(absent); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("Write: err = %v, want ErrReadOnly", err)
+	}
+	// the in-memory store reports a missing item as size zero
+	if info, err := store.Stat(absent); err != nil {
+		t.Fatal(err)
+	} else if info.Size() != 0 {
+		t.Errorf("an item was written while the store was off (size %d)", info.Size())
+	}
 }

@@ -7,6 +7,7 @@ package globals
 import (
 	"io"
 	"net/url"
+	"os"
 	"strings"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
@@ -31,6 +32,10 @@ type GlobalOptions struct {
 	Cache   bool            `json:"cache,omitempty"`
 	Decache bool            `json:"decache,omitempty"`
 	Caps    caps.Capability `json:"-"`
+	// NoCache is set only by testRunner's no_cache switch, in test mode: TB_TEST_NO_CACHE=true
+	// for the command line and the SDK, header X-TB-No-Cache for the API. It is not an option: no
+	// flag, no help, no docs. The connection's store then reads and writes nothing.
+	NoCache bool `json:"-"`
 	output.OutputOptions
 }
 
@@ -176,6 +181,11 @@ func (opts *GlobalOptions) FinishParseApi(w io.Writer, values url.Values) *rpc.C
 			opts.Version = true
 		case "wei":
 			opts.Wei = true
+		case "noCache":
+			// Present only when testRunner asked for no_cache: the route turns the X-TB-No-Cache header
+			// into this key (<route>FinishParseApi), and the SDK adds it from TB_TEST_NO_CACHE
+			// (sdk.withTestSwitches). Outside test mode the key is ignored.
+			opts.NoCache = base.IsTestMode()
 		case "testRunner":
 			opts.TestMode = true
 			colors.ColorsOff()
@@ -197,6 +207,7 @@ func (opts *GlobalOptions) FinishParse(args []string) *rpc.Connection {
 	if len(opts.Format) == 0 || opts.Format == "none" {
 		opts.formatFromOutput()
 	}
+	opts.NoCache = base.IsTestMode() && os.Getenv("TB_TEST_NO_CACHE") == "true"
 
 	return opts.connect()
 }
@@ -223,6 +234,9 @@ func (opts *GlobalOptions) connect() *rpc.Connection {
 		// does not turn it on: ABI files are written on their own and decoded results are
 		// not cached, so the store would only keep data the user did not ask to keep.
 		conn := rpc.NewConnection(opts.Chain, opts.Cache, nil)
+		if opts.NoCache {
+			conn.Store.TurnOff()
+		}
 		publisher, _ := conn.GetEnsAddress(config.GetPublisher(""))
 		publisherAddr := base.HexToAddress(publisher)
 		if err := tslib.EstablishTimestamps(opts.Chain, publisherAddr); err != nil {

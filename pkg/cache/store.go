@@ -30,6 +30,7 @@ type Store struct {
 	enabled       bool
 	enabledMap    map[walk.CacheType]bool
 	latest        base.Timestamp
+	off           bool
 }
 
 // StoreOptions used by Store
@@ -64,6 +65,14 @@ func NewStore(options *StoreOptions) (*Store, error) {
 	}, nil
 }
 
+// TurnOff makes the store read nothing and write nothing: every read is a miss, every write is
+// skipped. Only testRunner's no_cache switch turns a store off (globals.GlobalOptions.NoCache).
+func (s *Store) TurnOff() {
+	if s != nil {
+		s.off = true
+	}
+}
+
 func (s *Store) SetLatest(ts base.Timestamp) {
 	s.latest = ts
 }
@@ -91,7 +100,7 @@ func (s *Store) resolvePath(value Locator) (string, error) {
 // then FileSystem is used. The value has to implement Locator interface, which
 // provides information about in-cache path and ID.
 func (s *Store) Write(value Locator) error {
-	if !s.enabled {
+	if !s.enabled || s.off {
 		return ErrReadOnly
 	}
 	if itemPath, err := s.resolvePath(value); err != nil {
@@ -123,6 +132,9 @@ func (s *Store) Write(value Locator) error {
 // then FileSystem is used. The value has to implement Locator interface, which
 // provides information about in-cache path
 func (s *Store) ReadFromStore(value Locator) error {
+	if s.off {
+		return locations.ErrNotFound
+	}
 	if itemPath, err := s.resolvePath(value); err != nil {
 		return err
 	} else {
@@ -217,10 +229,10 @@ func (s *Store) SetEnabledKinds(kinds map[walk.CacheType]bool) {
 }
 
 // WillWrite says whether WriteToStore would write an item of this kind for a block with this
-// timestamp: the store is there and on, the kind is enabled, and the block is final. A caller
-// that does extra work only to cache it asks this first (statements, #4194).
+// timestamp: the store is there, on and not turned off, the kind is enabled, and the block is
+// final. A caller that does extra work only to cache it asks this first (statements, #4194).
 func (s *Store) WillWrite(cacheType walk.CacheType, ts base.Timestamp) bool {
-	return s != nil && s.Enabled() && s.enabledMap[cacheType] && s.IsFinal(ts)
+	return s != nil && !s.off && s.Enabled() && s.enabledMap[cacheType] && s.IsFinal(ts)
 }
 
 // WriteToStore handles caching of any data type that implements the Locator interface. Precondition: Caller

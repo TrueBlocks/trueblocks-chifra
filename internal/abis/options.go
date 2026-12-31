@@ -75,6 +75,9 @@ func abisFinishParseApi(w http.ResponseWriter, r *http.Request) *AbisOptions {
 	values := r.URL.Query()
 	if r.Header.Get("User-Agent") == "testRunner" {
 		values.Set("testRunner", "true")
+		if r.Header.Get("X-TB-No-Cache") == "true" {
+			values.Set("noCache", "true")
+		}
 	}
 	return AbisFinishParseInternal(w, values)
 }

@@ -20,7 +20,7 @@ import (
 // Abis provides an interface to the command line chifra abis through the SDK.
 func Abis(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	abis.ResetOptions(sdkTestMode)
-	opts := abis.AbisFinishParseInternal(w, values)
+	opts := abis.AbisFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("abis", w, &opts.Globals)

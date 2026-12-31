@@ -58,6 +58,9 @@ func configFinishParseApi(w http.ResponseWriter, r *http.Request) *ConfigOptions
 	values := r.URL.Query()
 	if r.Header.Get("User-Agent") == "testRunner" {
 		values.Set("testRunner", "true")
+		if r.Header.Get("X-TB-No-Cache") == "true" {
+			values.Set("noCache", "true")
+		}
 	}
 	return ConfigFinishParseInternal(w, values)
 }

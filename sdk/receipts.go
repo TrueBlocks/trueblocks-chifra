@@ -20,7 +20,7 @@ import (
 // Receipts provides an interface to the command line chifra receipts through the SDK.
 func Receipts(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	receipts.ResetOptions(sdkTestMode)
-	opts := receipts.ReceiptsFinishParseInternal(w, values)
+	opts := receipts.ReceiptsFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("receipts", w, &opts.Globals)

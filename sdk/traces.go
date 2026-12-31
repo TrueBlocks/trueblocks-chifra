@@ -20,7 +20,7 @@ import (
 // Traces provides an interface to the command line chifra traces through the SDK.
 func Traces(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	traces.ResetOptions(sdkTestMode)
-	opts := traces.TracesFinishParseInternal(w, values)
+	opts := traces.TracesFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("traces", w, &opts.Globals)

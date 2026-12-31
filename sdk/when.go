@@ -20,7 +20,7 @@ import (
 // When provides an interface to the command line chifra when through the SDK.
 func When(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	when.ResetOptions(sdkTestMode)
-	opts := when.WhenFinishParseInternal(w, values)
+	opts := when.WhenFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("when", w, &opts.Globals)

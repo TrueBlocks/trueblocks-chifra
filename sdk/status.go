@@ -20,7 +20,7 @@ import (
 // Status provides an interface to the command line chifra status through the SDK.
 func Status(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	status.ResetOptions(sdkTestMode)
-	opts := status.StatusFinishParseInternal(w, values)
+	opts := status.StatusFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("status", w, &opts.Globals)

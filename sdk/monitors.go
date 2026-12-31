@@ -20,7 +20,7 @@ import (
 // Monitors provides an interface to the command line chifra monitors through the SDK.
 func Monitors(rCtx *output.RenderCtx, w io.Writer, values url.Values) error {
 	monitors.ResetOptions(sdkTestMode)
-	opts := monitors.MonitorsFinishParseInternal(w, values)
+	opts := monitors.MonitorsFinishParseInternal(w, withTestSwitches(values))
 	// EXISTING_CODE
 	// EXISTING_CODE
 	outputHelpers.InitJsonWriterApi("monitors", w, &opts.Globals)

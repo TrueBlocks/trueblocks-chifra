@@ -48,6 +48,10 @@ func (opts *GlobalOptions) Validate() error {
 		logger.Info("{ \"outputFilename\": \"--output_filename--\" }")
 	}
 
+	if opts.NoCache && opts.Cache {
+		return validate.Usage("The {0} and {1} options are mutually exclusive.", "no_cache", "--cache")
+	}
+
 	if opts.Cache && opts.Decache {
 		return validate.Usage("The {0} and {1} options are mutually exclusive.", "--cache", "--decache")
 	}
