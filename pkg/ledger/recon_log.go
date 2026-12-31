@@ -8,11 +8,11 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 )
 
-// reconLog reports something the reconciliation noticed, such as a gap between blocks.
-// Under test (TEST_MODE) it goes to the test log, as before. Otherwise it is shown as a
-// warning only when TB_RECON_LOG=true, so these notes can be seen, and kept, in normal runs.
-// A note that repeats the one just before it is dropped: a failed first try and the try that
-// follows it would otherwise report the same gap twice. (TB_RECON_LOG is removed in #4202.)
+// reconLog reports something the reconciliation noticed, such as a gap between blocks. Under test
+// (TEST_MODE) it goes to the test log; otherwise it is shown as a warning, one line per note (the
+// export also ends with a count of the corrected statements, #4203). A note that repeats the one
+// just before it is dropped: a failed first try and the try that follows it would otherwise report
+// the same gap twice.
 func (r *Reconciler) reconLog(a ...interface{}) {
 	msg := fmt.Sprint(a...)
 	if msg == r.lastReconNote {
@@ -24,9 +24,7 @@ func (r *Reconciler) reconLog(a ...interface{}) {
 		logger.TestLog(true, a...)
 		return
 	}
-	if os.Getenv("TB_RECON_LOG") == "true" {
-		logger.Warn(a...)
-	}
+	logger.Warn(a...)
 }
 
 // noteGap reports a gap between blocks: the running balance carried over from the asset's

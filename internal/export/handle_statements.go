@@ -20,6 +20,9 @@ import (
 )
 
 func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray []monitor.Monitor) error {
+	// one line per address on how many statements needed a correction (#4203), printed after all
+	// output is written so it never falls inside it
+	summaries := make([]string, 0, len(monitorArray))
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
 		filter := types.NewFilter(
 			opts.Reversed,
@@ -69,6 +72,7 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 					Total:   int64(cnt),
 				})
 
+				var tally correctionTally
 				finished := false
 				for _, thisMap := range sliceOfMaps {
 					if rCtx.WasCanceled() {
@@ -165,6 +169,7 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 							if opts.Globals.Ether {
 								item.Symbol = "ETH"
 							}
+							tally.add(&item)
 							modelChan <- &item
 						}
 						if finished {
@@ -173,6 +178,7 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 					}
 				}
 				bar.Finish(true /* newLine */)
+				summaries = append(summaries, tally.summary(mon.Address))
 			}
 		}
 	}
@@ -183,5 +189,9 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 		"loadNames":  true,
 	}
 
-	return output.StreamMany(rCtx, fetchData, opts.Globals.OutputOptsWithExtra(extraOpts))
+	err := output.StreamMany(rCtx, fetchData, opts.Globals.OutputOptsWithExtra(extraOpts))
+	for _, summary := range summaries {
+		logger.Info(summary)
+	}
+	return err
 }
