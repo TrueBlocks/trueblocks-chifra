@@ -26,11 +26,13 @@ func IsFullRange(br ranges.BlockRange) bool {
 }
 
 // DecacheKinds are the kinds of cached item a decache of an address clears, in the order its
-// message lists them. Transactions hold their receipts and logs.
+// message lists them. Transactions hold their receipts and logs. Payouts are the files of the
+// blocks that paid the address a reward or a withdrawal (shared with every address they paid).
 var DecacheKinds = []walk.CacheType{
 	walk.Cache_Transactions,
 	walk.Cache_Traces,
 	walk.Cache_Statements,
+	walk.Cache_Payouts,
 	walk.Cache_Approvals,
 	walk.Cache_State,
 	walk.Cache_Tokens,
@@ -41,6 +43,7 @@ var kindNames = map[walk.CacheType]string{
 	walk.Cache_Transactions: "transactions",
 	walk.Cache_Traces:       "traces",
 	walk.Cache_Statements:   "statements",
+	walk.Cache_Payouts:      "payouts",
 	walk.Cache_Approvals:    "approvals",
 	walk.Cache_State:        "balances",
 	walk.Cache_Tokens:       "token balances",
@@ -53,6 +56,7 @@ var fileNames = map[walk.CacheType]string{
 	walk.Cache_Transactions: "transaction",
 	walk.Cache_Traces:       "trace",
 	walk.Cache_Statements:   "statement",
+	walk.Cache_Payouts:      "payouts",
 	walk.Cache_Approvals:    "approval",
 	walk.Cache_State:        "balance",
 	walk.Cache_Tokens:       "token balance",
@@ -104,6 +108,19 @@ func (mon *Monitor) Decache(conn *rpc.Connection, br ranges.BlockRange, kinds []
 			if counts[k], err = removeLocations(conn, locs); err != nil {
 				return "", err
 			}
+		case walk.Cache_Payouts:
+			// Found from the address's reward and withdrawal appearances. The only data option
+			// that names payouts is --withdrawals, which keeps to the withdrawal blocks.
+			if cnt == 0 {
+				continue
+			}
+			locs, err := decache.LocationsFromAddressAndAppearances(mon.Address, payoutApps(apps, !all), k)
+			if err != nil {
+				return "", err
+			}
+			if counts[k], err = removeLocations(conn, locs); err != nil {
+				return "", err
+			}
 		default:
 			// These carry the address at the front of their file names.
 			if counts[k], err = mon.removeByPrefix(k, br, len(apps), showProgress); err != nil {
@@ -145,6 +162,19 @@ func (mon *Monitor) Decache(conn *rpc.Connection, br ranges.BlockRange, kinds []
 		return mon.RemoveMonitor(), nil
 	}
 	return msg + " " + mon.RemoveMonitor(), nil
+}
+
+// payoutApps keeps the appearances whose block's payouts hold them: rewards and withdrawals
+// (99999 ... 99995), or with withdrawalsOnly just the withdrawals (99995).
+func payoutApps(apps []types.Appearance, withdrawalsOnly bool) []types.Appearance {
+	ret := make([]types.Appearance, 0)
+	for _, app := range apps {
+		txid := base.Txnum(app.TransactionIndex)
+		if txid == types.WithdrawalAmt || (!withdrawalsOnly && txid > types.WithdrawalAmt && txid <= types.BlockReward) {
+			ret = append(ret, app)
+		}
+	}
+	return ret
 }
 
 // removeLocations removes the cache files at locs that exist and returns how many it removed.

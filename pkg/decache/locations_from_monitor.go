@@ -10,6 +10,7 @@ import (
 func LocationsFromAddressAndAppearances(address base.Address, apps []types.Appearance, cT walk.CacheType) ([]cache.Locator, error) {
 	_ = address
 	locations := make([]cache.Locator, 0)
+	seen := make(map[base.Blknum]bool) // one payouts file per block
 	for _, app := range apps {
 		bn := base.Blknum(app.BlockNumber)
 		txid := base.Txnum(app.TransactionIndex)
@@ -24,6 +25,13 @@ func LocationsFromAddressAndAppearances(address base.Address, apps []types.Appea
 				BlockNumber:      bn,
 				TransactionIndex: txid,
 			})
+		case walk.Cache_Payouts:
+			if !seen[bn] {
+				seen[bn] = true
+				locations = append(locations, &types.Payouts{
+					BlockNumber: bn,
+				})
+			}
 		}
 	}
 

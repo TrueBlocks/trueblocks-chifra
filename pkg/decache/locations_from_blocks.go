@@ -25,6 +25,20 @@ func LocationsFromBlocks(conn *rpc.Connection, ids []identifiers.Identifier) ([]
 				BlockNumber: bn,
 			})
 
+			// walk.Cache_Payouts
+			locations = append(locations, &types.Payouts{
+				BlockNumber: bn,
+			})
+
+			// walk.Cache_Transactions: reward and withdrawal stand-ins (99999 ... 99995) are no
+			// longer cached; remove any an older version left.
+			for txid := types.WithdrawalAmt; txid <= types.BlockReward; txid++ {
+				locations = append(locations, &types.Transaction{
+					BlockNumber:      bn,
+					TransactionIndex: txid,
+				})
+			}
+
 			// walk.Cache_Receipts
 			receiptGroup := &types.ReceiptGroup{
 				BlockNumber:      bn,

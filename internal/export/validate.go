@@ -54,12 +54,9 @@ func (opts *ExportOptions) validateExport() error {
 		opts.Neighbors = true
 	}
 
-	// --decache with a data option removes only the kind of item that option caches; these five
-	// cache nothing of their own (withdrawals are kept in their block's cache file).
+	// --decache with a data option removes only the kind of item that option caches; these four
+	// cache nothing of their own.
 	if opts.Globals.Decache {
-		if opts.Withdrawals {
-			return validate.Usage("{0} caches nothing of its own, so there is nothing to decache.", "--withdrawals")
-		}
 		if opts.Neighbors {
 			return validate.Usage("{0} caches nothing of its own. Use {1} to remove the traces it reads.", "--neighbors", "--decache --traces")
 		}
@@ -184,7 +181,8 @@ func (opts *ExportOptions) validateExport() error {
 		}
 	}
 
-	if opts.IsAccounting() {
+	// A decache reconciles nothing, so the accounting rules (one address, an archive node) don't apply.
+	if opts.IsAccounting() && !opts.Globals.Decache {
 		if len(opts.Addrs) != 1 {
 			return validate.Usage("Accounting reconciles one address at a time. Run once per address.")
 		}
