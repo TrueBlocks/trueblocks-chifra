@@ -29,7 +29,8 @@ func (opts *StateOptions) HandleDecache(rCtx *output.RenderCtx) error {
 			walk.Cache_Results,
 		}
 		for _, cacheType := range monitorCacheTypes {
-			if msg, err := decache.Decache(opts.Conn, itemsToRemove, showProgress, cacheType); err != nil {
+			// Each kind gets only its own files, so each file is reported under its own cache.
+			if msg, err := decache.Decache(opts.Conn, itemsToRemove[cacheType], showProgress, cacheType); err != nil {
 				errorChan <- err
 			} else {
 				s := types.Message{
@@ -44,29 +45,37 @@ func (opts *StateOptions) HandleDecache(rCtx *output.RenderCtx) error {
 	return output.StreamMany(rCtx, fetchData, opts.Globals.OutputOpts())
 }
 
-func (opts *StateOptions) getItemsToRemove() ([]cache.Locator, error) {
-	allItems := make([]cache.Locator, 0)
+// getItemsToRemove returns the files to remove, by cache kind: the state of each address and,
+// with --call, each call's result file (under its hashed name and its old name). The call is
+// cached under the typed address; --proxy_for only names where its ABI comes from.
+func (opts *StateOptions) getItemsToRemove() (map[walk.CacheType][]cache.Locator, error) {
+	allItems := map[walk.CacheType][]cache.Locator{
+		walk.Cache_State:   {},
+		walk.Cache_Results: {},
+	}
 	for _, addr := range opts.Addrs {
 		address := base.HexToAddress(addr)
 		itemsToRemove, err := decache.LocationsFromState(opts.Conn, address, opts.BlockIds)
 		if err != nil {
-			return []cache.Locator{}, err
+			return nil, err
 		}
-		allItems = append(allItems, itemsToRemove...)
+		allItems[walk.Cache_State] = append(allItems[walk.Cache_State], itemsToRemove...)
 
 		for _, c := range opts.Calls {
 			if len(c) > 0 {
-				callAddress := opts.GetAddressOrProxy()
-				if contractCall, _, err := call.NewContractCall(opts.Conn, callAddress, c); err != nil {
+				if contractCall, _, err := call.NewContractCall(opts.Conn, opts.getAbiAddress(), c); err != nil {
 					wrapped := fmt.Errorf("the --calldata value provided (%s) was not found: %s", c, err)
-					return []cache.Locator{}, wrapped
+					return nil, wrapped
+
+				} else if encodedArguments, err := contractCall.EncodedArguments(); err != nil {
+					return nil, err
 
 				} else {
-					itemsToRemove, err := decache.LocationsFromAddressAndEncodings(opts.Conn, address, contractCall.Method.Encoding, opts.BlockIds)
+					itemsToRemove, err := decache.LocationsFromAddressAndEncodings(opts.Conn, address, contractCall.Method.Encoding, encodedArguments, opts.BlockIds)
 					if err != nil {
-						return []cache.Locator{}, err
+						return nil, err
 					}
-					allItems = append(allItems, itemsToRemove...)
+					allItems[walk.Cache_Results] = append(allItems[walk.Cache_Results], itemsToRemove...)
 				}
 			}
 		}

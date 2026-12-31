@@ -186,14 +186,57 @@ func (call *ContractCall) forceEncoding(encoding string) {
 	call.encoded = encoding
 }
 
+// packed returns the call's calldata: the selector followed by its encoded arguments.
+func (call *ContractCall) packed() ([]byte, error) {
+	if call.encoded != "" {
+		return base.Hex2Bytes(call.encoded[2:]), nil
+	}
+	return call.Method.Pack(call.Arguments)
+}
+
+// EncodedArguments returns the call's arguments as hex, without the selector. The cache file
+// name of the call's Result carries a hash of them (#4216).
+func (call *ContractCall) EncodedArguments() (string, error) {
+	packed, err := call.packed()
+	if err != nil {
+		return "", err
+	}
+	packedHex := "0x" + base.Bytes2Hex(packed)
+	if len(packedHex) > 10 {
+		return packedHex[10:], nil
+	}
+	return "", nil
+}
+
 func (call *ContractCall) Call(artFunc func(string, *types.Function) error) (results *types.Result, err error) {
+	packed, err := call.packed()
+	if err != nil {
+		return nil, err
+	}
+	packedHex := "0x" + base.Bytes2Hex(packed)
+	encodedArguments := ""
+	if len(packedHex) > 10 {
+		encodedArguments = packedHex[10:]
+	}
+
 	results = &types.Result{
-		BlockNumber: call.BlockNumber,
-		Address:     call.Address,
-		Encoding:    call.Method.Encoding,
+		BlockNumber:      call.BlockNumber,
+		Address:          call.Address,
+		Encoding:         call.Method.Encoding,
+		EncodedArguments: encodedArguments,
 	}
 	if err := call.Conn.ReadFromCache(results); err == nil {
 		return results, nil
+	}
+
+	// A miss. An older version may have cached this call under a name without the arguments'
+	// hash; that file may hold another call's answer, so it is removed, never read (#4216).
+	if call.Conn.Store != nil {
+		_ = call.Conn.Store.Remove(&types.LegacyResultLocator{
+			Address:     call.Address,
+			Encoding:    call.Method.Encoding,
+			BlockNumber: call.BlockNumber,
+		})
 	}
 
 	blockTs := call.Conn.GetBlockTimestamp(call.BlockNumber)
@@ -201,22 +244,7 @@ func (call *ContractCall) Call(artFunc func(string, *types.Function) error) (res
 		logger.ShouldNotHappen("artFunc is nil")
 	}
 
-	var packed []byte
 	blockNumberHex := fmt.Sprintf("0x%x", call.BlockNumber)
-	if call.encoded != "" {
-		packed = base.Hex2Bytes(call.encoded[2:])
-	} else {
-		packed, err = call.Method.Pack(call.Arguments)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	packedHex := "0x" + base.Bytes2Hex(packed)
-	encodedArguments := ""
-	if len(packedHex) > 10 {
-		encodedArguments = packedHex[10:]
-	}
 
 	method := "eth_call"
 	params := query.Params{

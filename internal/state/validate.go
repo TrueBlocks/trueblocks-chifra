@@ -74,23 +74,26 @@ func (opts *StateOptions) validateState() error {
 				return validate.Usage("Exactly one address is required for the {0} option.", "--call or --send")
 			}
 
-			callAddress := opts.GetAddressOrProxy()
+			// The call goes to the typed address, so that must be a contract; its ABI may come
+			// from the --proxy_for address.
+			callAddress := opts.getCallAddress()
+			abiAddress := opts.getAbiAddress()
 			isContract := false
-			if err = opts.Conn.IsContractAtLatest(base.HexToAddress(callAddress.Hex())); err == nil {
+			if err = opts.Conn.IsContractAtLatest(callAddress); err == nil {
 				isContract = true
 			}
 
 			if opts.Send {
 				// Sends with no call data are okay to either smart contracts or regular accounts.
 				if isContract {
-					if err := opts.checkCommands(callAddress, opts.Send); err != nil {
+					if err := opts.checkCommands(abiAddress, opts.Send); err != nil {
 						return err
 					}
 				}
 
 			} else if opts.Call {
 				if isContract {
-					if err := opts.checkCommands(callAddress, opts.Send); err != nil {
+					if err := opts.checkCommands(abiAddress, opts.Send); err != nil {
 						return err
 					}
 				} else {
@@ -160,14 +163,14 @@ func (opts *StateOptions) validateState() error {
 }
 
 // EXISTING_CODE
-func (opts *StateOptions) checkCommands(callAddress base.Address, isSend bool) error {
+func (opts *StateOptions) checkCommands(abiAddress base.Address, isSend bool) error {
 	if len(opts.Calldata) == 0 && !isSend {
 		return validate.Usage("The {0} option requires at least one command.", "--call")
 	}
 
 	// an empty list of commands is okay...
 	for _, cmd := range opts.Calls {
-		if _, suggestions, err := call.NewContractCall(opts.Conn, callAddress, cmd); err != nil {
+		if _, suggestions, err := call.NewContractCall(opts.Conn, abiAddress, cmd); err != nil {
 			message := fmt.Sprintf("the --calldata value provided (%s) was not found: %s", cmd, err)
 			if len(suggestions) > 0 {
 				message += " Suggestions: "

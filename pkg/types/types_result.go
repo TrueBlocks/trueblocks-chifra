@@ -165,7 +165,7 @@ func (s *Result) Date() string {
 }
 
 func (s *Result) CacheLocations() (string, string, string) {
-	paddedId := fmt.Sprintf("%s-%s-%09d", s.Address.Hex()[2:], s.Encoding[2:], s.BlockNumber)
+	paddedId := fmt.Sprintf("%s-%s-%s-%09d", s.Address.Hex()[2:], s.Encoding[2:], ArgsHash(s.EncodedArguments), s.BlockNumber)
 	parts := make([]string, 3)
 	parts[0] = paddedId[:2]
 	parts[1] = paddedId[2:4]

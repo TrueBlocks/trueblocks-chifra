@@ -28,7 +28,8 @@ func (opts *StateOptions) HandleCall(rCtx *output.RenderCtx) error {
 		return articulate.ArticulateFunction(function, "", str[2:])
 	}
 
-	callAddress := opts.GetAddressOrProxy()
+	abiAddress := opts.getAbiAddress()
+	callAddress := opts.getCallAddress()
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
 		apps, _, err := identifiers.IdsToApps(chain, opts.BlockIds)
 		if err != nil {
@@ -63,11 +64,12 @@ func (opts *StateOptions) HandleCall(rCtx *output.RenderCtx) error {
 				iterFunc := func(app types.Appearance, value *[]types.Result) error {
 					bn := base.Blknum(app.BlockNumber)
 					for _, c := range opts.Calls {
-						if contractCall, _, err := call.NewContractCall(opts.Conn, callAddress, c); err != nil {
+						if contractCall, _, err := call.NewContractCall(opts.Conn, abiAddress, c); err != nil {
 							delete(thisMap, app)
 							return fmt.Errorf("the --calldata value provided (%s) was not found: %s", c, err)
 
 						} else {
+							contractCall.Address = callAddress
 							contractCall.BlockNumber = bn
 							results, err := contractCall.Call(artFunc)
 							if err != nil {
@@ -117,12 +119,18 @@ func (opts *StateOptions) HandleCall(rCtx *output.RenderCtx) error {
 	return output.StreamMany(rCtx, fetchData, opts.Globals.OutputOptsWithExtra(extraOpts))
 }
 
-func (opts *StateOptions) GetAddressOrProxy() base.Address {
-	// Note that validtor makes sure there's exactly one address for --call or --send.
-	callAddress := base.HexToAddress(opts.Addrs[0])
-	proxy := opts.ProxyForAddr
-	if !proxy.IsZero() {
-		callAddress = proxy
+// getCallAddress returns the contract the call is sent to: the typed address. With --proxy_for,
+// that is the proxy, which runs its implementation's code on its own storage. The validator makes
+// sure there's exactly one address for --call or --send.
+func (opts *StateOptions) getCallAddress() base.Address {
+	return base.HexToAddress(opts.Addrs[0])
+}
+
+// getAbiAddress returns the contract whose ABI describes the call: the --proxy_for address (the
+// implementation) when given, otherwise the typed address.
+func (opts *StateOptions) getAbiAddress() base.Address {
+	if !opts.ProxyForAddr.IsZero() {
+		return opts.ProxyForAddr
 	}
-	return callAddress
+	return opts.getCallAddress()
 }
