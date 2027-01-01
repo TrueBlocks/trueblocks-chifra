@@ -89,8 +89,8 @@ func blocksFinishParseApi(w http.ResponseWriter, r *http.Request) *BlocksOptions
 	values := r.URL.Query()
 	if r.Header.Get("User-Agent") == "testRunner" {
 		values.Set("testRunner", "true")
-		if r.Header.Get("X-TB-No-Cache") == "true" {
-			values.Set("noCache", "true")
+		if testCache := r.Header.Get("X-TB-Test-Cache"); testCache != "" {
+			values.Set("testCache", testCache)
 		}
 	}
 	return BlocksFinishParseInternal(w, values)

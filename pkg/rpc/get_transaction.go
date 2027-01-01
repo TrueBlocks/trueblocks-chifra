@@ -19,6 +19,9 @@ func (conn *Connection) GetTransactionByNumberAndId(bn base.Blknum, txid base.Tx
 		TransactionIndex: txid,
 	}
 	if err := conn.ReadFromCache(tx); err == nil {
+		if err := conn.repairCachedReceipt(tx); err != nil {
+			return nil, err
+		}
 		return tx, nil
 	}
 
@@ -69,6 +72,9 @@ func (conn *Connection) getTransactionByAppearance(app *types.Appearance, traceR
 		TransactionIndex: txid,
 	}
 	if err := conn.ReadFromCache(tx); err == nil {
+		if err := conn.repairCachedReceipt(tx); err != nil {
+			return nil, err
+		}
 		if traceReq != nil {
 			traceReq.tx = tx
 			traces, err := conn.getTxTraces(*traceReq)

@@ -521,36 +521,58 @@ func newTestStore(enabled bool, cacheType walk.CacheType, enabledMapValue bool, 
 	return store, nil
 }
 
-// A store turned off (testRunner's no_cache switch) misses every read, even of an item that is there,
-// and writes nothing.
-func TestStoreTurnedOff(t *testing.T) {
+// A store that skips reads (testRunner's cache_read_off switch) misses every read, even of an item
+// that is there, and still writes when writing is on.
+func TestStoreSkipReadsWriting(t *testing.T) {
 	store, err := newTestStore(true, walk.Cache_Results, true, 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
-	present := &testStoreData{Id: "turned-off-present", Value: "here"}
+	present := &testStoreData{Id: "skip-reads-present", Value: "here"}
 	if err := store.WriteToStore(present, walk.Cache_Results, 0); err != nil {
 		t.Fatal(err)
 	}
 
-	store.TurnOff()
+	store.SkipReads()
 	if err := store.ReadFromStore(&testStoreData{Id: present.Id}); !errors.Is(err, locations.ErrNotFound) {
 		t.Errorf("read of a present item: err = %v, want not found", err)
 	}
+	if !store.WillWrite(walk.Cache_Results, 0) {
+		t.Error("WillWrite = false, want true")
+	}
+	written := &testStoreData{Id: "skip-reads-written", Value: "new"}
+	if err := store.WriteToStore(written, walk.Cache_Results, 0); err != nil {
+		t.Fatal(err)
+	}
+	// the in-memory store reports a missing item as size zero
+	if info, err := store.Stat(written); err != nil {
+		t.Fatal(err)
+	} else if info.Size() == 0 {
+		t.Error("nothing was written while skipping reads")
+	}
+}
+
+// A store that skips reads and has writing off (cache_read_off without --cache) reads nothing and
+// writes nothing: the old no_cache behavior.
+func TestStoreSkipReadsNotWriting(t *testing.T) {
+	store, err := newTestStore(false, walk.Cache_Results, true, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.SkipReads()
 	if store.WillWrite(walk.Cache_Results, 0) {
 		t.Error("WillWrite = true, want false")
 	}
-	absent := &testStoreData{Id: "turned-off-absent", Value: "never"}
+	absent := &testStoreData{Id: "skip-reads-absent", Value: "never"}
 	if err := store.WriteToStore(absent, walk.Cache_Results, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Write(absent); !errors.Is(err, ErrReadOnly) {
 		t.Errorf("Write: err = %v, want ErrReadOnly", err)
 	}
-	// the in-memory store reports a missing item as size zero
 	if info, err := store.Stat(absent); err != nil {
 		t.Fatal(err)
 	} else if info.Size() != 0 {
-		t.Errorf("an item was written while the store was off (size %d)", info.Size())
+		t.Errorf("an item was written with writing off (size %d)", info.Size())
 	}
 }

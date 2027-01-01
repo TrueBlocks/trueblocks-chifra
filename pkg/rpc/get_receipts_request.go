@@ -28,7 +28,8 @@ var (
 	AllReceipts = ReceiptMode{1}
 	// HideAttackReceipts never asks the node for the receipt of a transaction listed in
 	// shanghai.csv, which takes it minutes to build: that receipt is left empty (no logs, no gas
-	// used).
+	// used). A listed plain send is the exception: its receipt is quick, so it is asked for, with a
+	// short time limit (listedPlainSendReceipt, #4189).
 	HideAttackReceipts = ReceiptMode{2}
 )
 
@@ -99,7 +100,7 @@ func (conn *Connection) GetReceipts(req ReceiptRequest) ([]types.Receipt, error)
 
 // getBlockReceiptsOneByOne is for a block holding a transaction listed in shanghai.csv. Asking for
 // the whole block would ask for the listed one too, so each transaction is asked for on its own
-// and each listed one is left empty. The result is not cached: a later run with TB_READ_DDOS must
+// and each listed one is left empty (unless it is a plain send, see getTxReceipt). The result is not cached: a later run with TB_READ_DDOS must
 // be able to ask for the real ones.
 func (conn *Connection) getBlockReceiptsOneByOne(bn base.Blknum) ([]types.Receipt, error) {
 	header, err := conn.GetBlockHeaderByNumber(bn)

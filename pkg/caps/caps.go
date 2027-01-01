@@ -95,8 +95,8 @@ func (c Capability) Text() string {
 }
 
 func (c Capability) HasKey(key string) bool {
-	// testRunner and noCache come only from testRunner's requests (globals.FinishParseApi)
-	if key == "fmt" || key == "file" || key == "testRunner" || key == "noCache" {
+	// testRunner and testCache come only from testRunner's requests (globals.FinishParseApi)
+	if key == "fmt" || key == "file" || key == "testRunner" || key == "testCache" {
 		return true
 	}
 

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/debug"
@@ -129,6 +130,17 @@ func QueryUrl[T any](url string, method string, params Params) (*T, error) {
 
 // QueryWithHeaders returns a single result for a given method and params.
 func QueryWithHeaders[T any](url string, headers map[string]string, method string, params Params) (*T, error) {
+	return queryWithClient[T](&http.Client{}, url, headers, method, params)
+}
+
+// QueryWithin is like Query, but gives up with an error if the node has not answered within
+// the timeout
+func QueryWithin[T any](chain string, method string, params Params, timeout time.Duration) (*T, error) {
+	url := config.GetChain(chain).GetRpcProvider()
+	return queryWithClient[T](&http.Client{Timeout: timeout}, url, map[string]string{}, method, params)
+}
+
+func queryWithClient[T any](client *http.Client, url string, headers map[string]string, method string, params Params) (*T, error) {
 	payloadToSend := rpcPayload{
 		Jsonrpc: "2.0",
 		Method:  method,
@@ -150,7 +162,6 @@ func QueryWithHeaders[T any](url string, headers map[string]string, method strin
 				request.Header.Set(key, value)
 			}
 
-			client := &http.Client{}
 			if response, err := client.Do(request); err != nil {
 				return nil, err
 			} else if response.StatusCode != 200 {

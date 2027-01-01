@@ -48,8 +48,9 @@ func (opts *GlobalOptions) Validate() error {
 		logger.Info("{ \"outputFilename\": \"--output_filename--\" }")
 	}
 
-	if opts.NoCache && opts.Cache {
-		return validate.Usage("The {0} and {1} options are mutually exclusive.", "no_cache", "--cache")
+	// cache_read_off stops reading only, so it may be used with --cache (which controls writing)
+	if opts.TestCache != "" && opts.TestCache != CacheReadOff {
+		return validate.Usage("The test cache switch {0} is not known.", opts.TestCache)
 	}
 
 	if opts.Cache && opts.Decache {

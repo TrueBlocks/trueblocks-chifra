@@ -21,6 +21,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// CacheReadOff is testRunner's cache switch (a test row's cache_read_off): the store reads
+// nothing, even items that are there, and writes only with --cache, as always.
+const CacheReadOff = "cache_read_off"
+
 type GlobalOptions struct {
 	Wei     bool            `json:"wei,omitempty"`
 	Ether   bool            `json:"ether,omitempty"`
@@ -32,10 +36,11 @@ type GlobalOptions struct {
 	Cache   bool            `json:"cache,omitempty"`
 	Decache bool            `json:"decache,omitempty"`
 	Caps    caps.Capability `json:"-"`
-	// NoCache is set only by testRunner's no_cache switch, in test mode: TB_TEST_NO_CACHE=true
-	// for the command line and the SDK, header X-TB-No-Cache for the API. It is not an option: no
-	// flag, no help, no docs. The connection's store then reads and writes nothing.
-	NoCache bool `json:"-"`
+	// TestCache is set only by testRunner, in test mode, to the cache switch a test row names:
+	// TB_TEST_CACHE for the command line and the SDK, header X-TB-Test-Cache for the API, each
+	// carrying the row's word unchanged. It is not an option: no flag, no help, no docs. The one
+	// switch today is CacheReadOff: the store reads nothing, and writes only with --cache.
+	TestCache string `json:"-"`
 	output.OutputOptions
 }
 
@@ -181,11 +186,13 @@ func (opts *GlobalOptions) FinishParseApi(w io.Writer, values url.Values) *rpc.C
 			opts.Version = true
 		case "wei":
 			opts.Wei = true
-		case "noCache":
-			// Present only when testRunner asked for no_cache: the route turns the X-TB-No-Cache header
-			// into this key (<route>FinishParseApi), and the SDK adds it from TB_TEST_NO_CACHE
+		case "testCache":
+			// Present only when testRunner names a cache switch: the route turns the X-TB-Test-Cache
+			// header into this key (<route>FinishParseApi), and the SDK adds it from TB_TEST_CACHE
 			// (sdk.withTestSwitches). Outside test mode the key is ignored.
-			opts.NoCache = base.IsTestMode()
+			if base.IsTestMode() {
+				opts.TestCache = value[0]
+			}
 		case "testRunner":
 			opts.TestMode = true
 			colors.ColorsOff()
@@ -207,7 +214,10 @@ func (opts *GlobalOptions) FinishParse(args []string) *rpc.Connection {
 	if len(opts.Format) == 0 || opts.Format == "none" {
 		opts.formatFromOutput()
 	}
-	opts.NoCache = base.IsTestMode() && os.Getenv("TB_TEST_NO_CACHE") == "true"
+	opts.TestCache = ""
+	if base.IsTestMode() {
+		opts.TestCache = os.Getenv("TB_TEST_CACHE")
+	}
 
 	return opts.connect()
 }
@@ -234,8 +244,8 @@ func (opts *GlobalOptions) connect() *rpc.Connection {
 		// does not turn it on: ABI files are written on their own and decoded results are
 		// not cached, so the store would only keep data the user did not ask to keep.
 		conn := rpc.NewConnection(opts.Chain, opts.Cache, nil)
-		if opts.NoCache {
-			conn.Store.TurnOff()
+		if opts.TestCache == CacheReadOff {
+			conn.Store.SkipReads()
 		}
 		publisher, _ := conn.GetEnsAddress(config.GetPublisher(""))
 		publisherAddr := base.HexToAddress(publisher)
