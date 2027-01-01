@@ -92,27 +92,27 @@ func (conn *Connection) GetTokenState(tokenAddress base.Address, hexBlockNo stri
 				},
 			},
 		},
-		// Supports interface: ERC 721
-		{
-			Key: "erc721",
+	}
+	// Supports interface: ERC-721, plus the two ERC-165 questions that show the answer is real
+	for _, q := range []struct{ key, data string }{
+		{"erc721", erc721SupportsInterfaceData},
+		{"erc165", erc165SupportsInterfaceData},
+		{"erc165invalid", erc165InvalidSupportsInterfaceData},
+	} {
+		payloads = append(payloads, query.BatchPayload{
+			Key: q.key,
 			Payload: &query.Payload{
 				Method: "eth_call",
-				Params: query.Params{
-					map[string]any{
-						"to":   tokenAddress,
-						"data": erc721SupportsInterfaceData,
-					},
-					hexBlockNo,
-				},
+				Params: query.Params{map[string]any{"to": tokenAddress, "data": q.data}, hexBlockNo},
 			},
-		},
+		})
 	}
 
 	batch, err := query.QueryBatch[string](conn.Chain, payloads)
 	if err != nil {
 		return
 	}
-	results, err := answers(batch, "name", "symbol", "decimals", "totalSupply", "erc721")
+	results, err := answers(batch, "name", "symbol", "decimals", "totalSupply", "erc721", "erc165", "erc165invalid")
 	if err != nil {
 		return nil, err
 	}
@@ -137,8 +137,7 @@ func (conn *Connection) GetTokenState(tokenAddress base.Address, hexBlockNo stri
 	}
 
 	tokenType := types.TokenErc20
-	erc721, erc721Err := decode.ArticulateBool(results["erc721"])
-	if erc721Err == nil && erc721 {
+	if erc721FromAnswers(results) {
 		tokenType = types.TokenErc721
 	}
 
@@ -178,17 +177,15 @@ func answers(batch map[string]*query.BatchResult[string], keys ...string) (map[s
 }
 
 // The ERC-165 questions IsNft asks: the final ERC-721 interface id, the draft id CryptoKitties
-// answers, and ERC-165 itself.
+// answers, ERC-165 itself, and 0xffffffff, which ERC-165 says an implementer must deny.
 const (
-	erc721DraftSupportsInterfaceData = "0x01ffc9a79a20483d00000000000000000000000000000000000000000000000000000000"
-	erc165SupportsInterfaceData      = "0x01ffc9a701ffc9a700000000000000000000000000000000000000000000000000000000"
+	erc721DraftSupportsInterfaceData   = "0x01ffc9a79a20483d00000000000000000000000000000000000000000000000000000000"
+	erc165SupportsInterfaceData        = "0x01ffc9a701ffc9a700000000000000000000000000000000000000000000000000000000"
+	erc165InvalidSupportsInterfaceData = "0x01ffc9a7ffffffff00000000000000000000000000000000000000000000000000000000"
 )
 
-// IsNft says whether the contract at addr is a non-fungible token, asked at the latest block. It
-// is if it says it supports ERC-721 (the final interface id, or the draft id CryptoKitties used),
-// or if it supports ERC-165 but has no decimals(): NFTs from before ERC-721 (Blockchain Cuties,
-// for example) answer ERC-165 for their own interfaces and have no decimals, while fungible
-// tokens have decimals. If the question cannot be asked, the answer is no.
+// IsNft says whether the contract at addr is a non-fungible token, asked at the latest block
+// (nftFromAnswers has the rule). If the question cannot be asked, the answer is no.
 func (conn *Connection) IsNft(addr base.Address) bool {
 	call := func(key, data string) query.BatchPayload {
 		return query.BatchPayload{
@@ -203,6 +200,7 @@ func (conn *Connection) IsNft(addr base.Address) bool {
 		call("erc721", erc721SupportsInterfaceData),
 		call("erc721draft", erc721DraftSupportsInterfaceData),
 		call("erc165", erc165SupportsInterfaceData),
+		call("erc165invalid", erc165InvalidSupportsInterfaceData),
 		call("decimals", string(tokenStateDecimals)),
 	}
 	batch, err := query.QueryBatch[string](conn.Chain, payloads)
@@ -210,22 +208,67 @@ func (conn *Connection) IsNft(addr base.Address) bool {
 		logger.Warn("Could not ask whether", addr.Hex(), "is an NFT, taken as no:", err)
 		return false
 	}
-	results, err := answers(batch, "erc721", "erc721draft", "erc165", "decimals")
+	results, err := answers(batch, "erc721", "erc721draft", "erc165", "erc165invalid", "decimals")
 	if err != nil {
 		logger.Warn("Could not ask whether", addr.Hex(), "is an NFT, taken as no:", err)
 		return false
 	}
-	says := func(key string) bool {
-		yes, err := decode.ArticulateBool(results[key])
-		return err == nil && yes
+	return nftFromAnswers(results)
+}
+
+// nftFromAnswers decides IsNft from a contract's answers, keyed as IsNft asks them. A contract
+// is an NFT only if it really implements ERC-165: it says yes to ERC-165 and no to 0xffffffff,
+// the check ERC-165 prescribes. That keeps out contracts whose fallback function answers true to
+// any call it doesn't know, such as TheDAO (#4234). Then it is an NFT if it says it supports
+// ERC-721 (the final interface id, or the draft id CryptoKitties used), or if it has no
+// decimals(): NFTs from before ERC-721 (Blockchain Cuties, for example) answer ERC-165 for their
+// own interfaces and have no decimals, while fungible tokens have decimals.
+func nftFromAnswers(results map[string]string) bool {
+	if !implementsErc165(results) {
+		return false
 	}
-	if says("erc721") || says("erc721draft") {
+	if says(results, "erc721", true) || says(results, "erc721draft", true) {
 		return true
 	}
 	// A missing decimals() answers nothing (a revert) or "0x"; a token with no decimals answers a
 	// full word of zero.
 	hasDecimals := len(strings.TrimPrefix(results["decimals"], "0x")) >= 64
-	return says("erc165") && !hasDecimals
+	return !hasDecimals
+}
+
+// erc721FromAnswers says whether GetTokenState's answers show an ERC-721 token: it really
+// implements ERC-165 and says yes to the final ERC-721 interface id (#4234).
+func erc721FromAnswers(results map[string]string) bool {
+	return implementsErc165(results) && says(results, "erc721", true)
+}
+
+// implementsErc165 is the check ERC-165 prescribes: yes to ERC-165's own id and no to 0xffffffff.
+// A contract whose fallback function answers true to any call it doesn't know fails it.
+func implementsErc165(results map[string]string) bool {
+	return says(results, "erc165", true) && says(results, "erc165invalid", false)
+}
+
+// says is true if the answer under key is a well-formed bool (wordBool) equal to want.
+func says(results map[string]string, key string, want bool) bool {
+	value, ok := wordBool(results[key])
+	return ok && value == want
+}
+
+// wordBool reads a reply as a Solidity bool: exactly one 32-byte word holding 0 or 1. Anything
+// else (empty, longer, or another value) is not a bool, and ok is false. A fallback function may
+// send back anything, so a reply only counts as yes or no if it has that exact shape.
+func wordBool(reply string) (value, ok bool) {
+	word := strings.TrimPrefix(reply, "0x")
+	if len(word) != 64 || strings.Trim(word[:63], "0") != "" {
+		return false, false
+	}
+	switch word[63] {
+	case '0':
+		return false, true
+	case '1':
+		return true, true
+	}
+	return false, false
 }
 
 // ErrNoBalance means the token contract gave no balance: its balanceOf (or allowance) reverted or

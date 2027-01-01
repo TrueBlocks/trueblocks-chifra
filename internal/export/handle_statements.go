@@ -190,8 +190,17 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 	}
 
 	err := output.StreamMany(rCtx, fetchData, opts.Globals.OutputOptsWithExtra(extraOpts))
-	for _, summary := range summaries {
-		logger.Info(summary)
+	logSummaries := func() {
+		for _, summary := range summaries {
+			logger.Info(summary)
+		}
+	}
+	// JSON is closed after this returns, and only on success (the command's post-run, or the
+	// API server), so the summaries wait for the closing bracket; otherwise they go out now.
+	if jw, ok := opts.Globals.Writer.(*output.JsonWriter); ok && err == nil {
+		jw.AfterClose(logSummaries)
+	} else {
+		logSummaries()
 	}
 	return err
 }

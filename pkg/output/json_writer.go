@@ -53,6 +53,8 @@ type JsonWriter struct {
 	indentString string
 	// errors to output
 	errs []string
+	// functions to run once the writer has closed (see AfterClose)
+	afterClose []func()
 	// function to get meta data
 	GetMeta func() (*types.MetaData, error)
 	// flag indicating if we should output `meta` object as
@@ -213,6 +215,8 @@ func (w *JsonWriter) WriteCompoundItem(key string, obj any) (n int, err error) {
 
 // Close writes errors and meta data (if requested) and then the ending "}"
 func (w *JsonWriter) Close() error {
+	// Deferred first, so it runs last: after the closing bracket and its newline
+	defer w.runAfterClose()
 	defer func() {
 		if !w.ShouldWriteNewline {
 			return
@@ -250,6 +254,22 @@ func (w *JsonWriter) Close() error {
 	}
 	_, _ = w.CloseField(FieldObject)
 	return nil
+}
+
+// AfterClose queues fn to run once the writer has closed, after the JSON's closing bracket. A
+// handler returns before its writer closes (the command's post-run, or the API server, closes
+// it), so a line it logs directly lands inside the JSON; one queued here comes after it.
+func (w *JsonWriter) AfterClose(fn func()) {
+	w.afterClose = append(w.afterClose, fn)
+}
+
+// runAfterClose runs the queued functions once, in the order they were queued.
+func (w *JsonWriter) runAfterClose() {
+	fns := w.afterClose
+	w.afterClose = nil
+	for _, fn := range fns {
+		fn()
+	}
 }
 
 // OpenField writes opening "[" or "{", depending on `state.position`
