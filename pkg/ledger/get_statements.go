@@ -267,6 +267,10 @@ func (r *Reconciler) settleBlock(pb *pendingBlock) ([]types.Statement, error) {
 			continue
 		}
 		stmt := it.stmt
+		// here, in the order the statements were made, not as each asset is settled, so the notes
+		// come out in the same order as for statements read from the cache (runningFromCache)
+		r.noteGapMade(stmt)
+		r.noteEndCorrection(stmt)
 		asked := types.IsAssetOfInterest(stmt.Asset, r.Opts.AssetFilters)
 		stmt.SpotPrice, stmt.PriceSource, _ = pricing.PriceUsd(r.Connection, stmt)
 		if r.ShowDebugging && asked {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
 // reconLog reports something the reconciliation noticed, such as a gap between blocks. Under test
@@ -33,4 +34,33 @@ func (r *Reconciler) reconLog(a ...interface{}) {
 func (r *Reconciler) noteGap(asset base.Address, blockNumber base.Blknum, running, chain *base.Wei) {
 	r.reconLog("Discrepancy detected for", asset, "at block", blockNumber,
 		"running:", running.Text(10), "chain:", chain.Text(10))
+}
+
+// noteGapMade reports the gap recordGap recorded on a statement worked out fresh, from the
+// finished statement: it began at the running balance (begBal) and the chain's balance at the
+// start of the block is begBal plus the beginning-balance correction. It is noted here, in the
+// order the statements were made, not as each asset is settled, so that a block's notes come out
+// in the same order as for statements read from the cache (#4250). A statement read from the
+// cache is checked against the running balance instead (runningFromCache).
+func (r *Reconciler) noteGapMade(stmt *types.Statement) {
+	if stmt.CorrectBegBalIn.IsZero() && stmt.CorrectBegBalOut.IsZero() {
+		return
+	}
+	r.noteGap(stmt.Asset, stmt.BlockNumber, &stmt.BegBal, stmt.BegBalOnChain())
+}
+
+// noteEndCorrection reports an end-of-block correction (#4250): the block's events leave the
+// balance at X, but the chain's balance at the end of the block is Y. Only the last statement of
+// an asset's block carries one. It is worked out from the finished statement, whose calculated
+// ending balance already includes the correction, so X is taken back out of it. The same note is
+// made whether the statement was worked out fresh or read from the cache, and in the same order:
+// the order the statements were made.
+func (r *Reconciler) noteEndCorrection(stmt *types.Statement) {
+	if stmt.CorrectEndBalIn.IsZero() && stmt.CorrectEndBalOut.IsZero() {
+		return
+	}
+	events := new(base.Wei).Add(&stmt.EndBal, &stmt.CorrectEndBalOut)
+	events = new(base.Wei).Sub(events, &stmt.CorrectEndBalIn)
+	r.reconLog("End-of-block correction for", stmt.Asset, "at block", stmt.BlockNumber,
+		"events:", events.Text(10), "chain:", stmt.EndBal.Text(10))
 }

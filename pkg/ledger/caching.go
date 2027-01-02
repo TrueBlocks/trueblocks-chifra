@@ -109,6 +109,7 @@ func (r *Reconciler) runningFromCache(stmts []types.Statement) {
 				r.noteGap(stmt.Asset, stmt.BlockNumber, &running.amt, chainStart)
 			}
 		}
+		r.noteEndCorrection(stmt)
 		r.Running[key] = runningBalance{
 			amt:  *stmt.EndBalCalc(),
 			stmt: stmt,

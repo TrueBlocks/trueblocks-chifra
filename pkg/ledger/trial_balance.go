@@ -203,7 +203,7 @@ func (r *Reconciler) recordGap(stmt *types.Statement, blockNumber base.Blknum, p
 	if prevBal.Cmp(chainStart) == 0 {
 		return
 	}
-	r.noteGap(stmt.Asset, blockNumber, prevBal, chainStart)
+	// noted later, with the block's other notes, in the order the statements were made (noteGapMade)
 	gap := new(base.Wei).Sub(chainStart, prevBal)
 	if gap.GreaterThan(base.ZeroWei) {
 		stmt.CorrectBegBalIn = *new(base.Wei).Add(&stmt.CorrectBegBalIn, gap)
