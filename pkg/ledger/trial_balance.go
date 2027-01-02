@@ -65,7 +65,9 @@ func (r *Reconciler) settleGroup(key assetHolder, group []*pendingItem, balances
 
 	first := group[0].stmt
 	if running, found := r.Running[key]; found && running.stmt != nil && running.stmt.BlockNumber != bn {
-		r.recordGap(first, bn, &running.amt, chainStart)
+		if r.recordGap(first, bn, &running.amt, chainStart) {
+			group[0].gapFrom = running.stmt.BlockNumber
+		}
 	} else {
 		first.BegBal = *chainStart
 	}
@@ -88,6 +90,9 @@ func (r *Reconciler) settleGroup(key assetHolder, group []*pendingItem, balances
 			// an attack transaction's traces were skipped (shanghai.csv), which is likely why
 			// this needed correcting; TB_READ_DDOS traces it instead
 			it.stmt.CorrectingReasons += "attackTracingOff,"
+		}
+		if it.probe {
+			markUnreadEvent(it.stmt)
 		}
 	}
 
@@ -198,10 +203,12 @@ func (r *Reconciler) traceStatement(node *types.AppNode[types.Transaction]) (*ty
 // that moved between blocks with no statement to explain it. It is recorded on this statement as a
 // beginning-balance correction (begBalIn if money arrived, begBalOut if it left) instead of
 // jumping to the chain's balance and leaving no trace (#4191).
-func (r *Reconciler) recordGap(stmt *types.Statement, blockNumber base.Blknum, prevBal, chainStart *base.Wei) {
+//
+// It reports whether there was a gap.
+func (r *Reconciler) recordGap(stmt *types.Statement, blockNumber base.Blknum, prevBal, chainStart *base.Wei) bool {
 	stmt.BegBal = *prevBal
 	if prevBal.Cmp(chainStart) == 0 {
-		return
+		return false
 	}
 	// noted later, with the block's other notes, in the order the statements were made (noteGapMade)
 	gap := new(base.Wei).Sub(chainStart, prevBal)
@@ -211,5 +218,25 @@ func (r *Reconciler) recordGap(stmt *types.Statement, blockNumber base.Blknum, p
 	} else {
 		stmt.CorrectBegBalOut = *new(base.Wei).Add(&stmt.CorrectBegBalOut, gap.Abs())
 		stmt.CorrectingReasons += "begBalOut,"
+	}
+	return true
+}
+
+// -----------------------------------------------------------------
+// markUnreadEvent finishes a probe's statement (#4249). A probe claims nothing, so if the token's
+// balance moved in the block, the move is its ending-balance correction: the event that fired the
+// probe moved it, and chifra doesn't read that event. The statement says so (unreadEvent), and it
+// is shown as coming from the token (money in) or going to it (money out). If nothing moved, the
+// statement is not material and is dropped like any other.
+func markUnreadEvent(stmt *types.Statement) {
+	in, out := !stmt.CorrectEndBalIn.IsZero(), !stmt.CorrectEndBalOut.IsZero()
+	if !in && !out {
+		return
+	}
+	stmt.CorrectingReasons += "unreadEvent,"
+	if in {
+		stmt.Sender, stmt.Recipient = stmt.Asset, stmt.AccountedFor
+	} else {
+		stmt.Sender, stmt.Recipient = stmt.AccountedFor, stmt.Asset
 	}
 }

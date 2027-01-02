@@ -208,7 +208,8 @@ func (t *Trace) updateTransfer(xfr *Transfer) (bool, error) {
 
 // ------------------------------------------------------------------------------------------
 // ToTranfers returns the holder's token transfers in the receipt's logs, in log order: every
-// Transfer, and every event in topics.BalanceTopics (such as WETH's Deposit and Withdrawal) that
+// Transfer, and every event in topics.BalanceTopics (such as WETH's Deposit and Withdrawal, or
+// DSToken's Mint and Burn) that
 // passes its checks. isToken says whether a contract is a token; it is asked only about the
 // contracts of such events. isNft says whether a contract is a non-fungible token; it is asked
 // about the contract of every Transfer that names the holder, and an NFT's Transfers are skipped.
@@ -280,6 +281,53 @@ func (log *Log) balanceEventToTransfer(holder base.Address, in bool, logs []Log,
 		xfr.AmountOut = *amount
 	}
 	return xfr
+}
+
+// UnreadAssets returns, in log order, one log for each contract whose logs in the receipt name the
+// holder under an event ToTranfers does not read (#4249): any event but Transfer, Approval and
+// ApprovalForAll, naming the holder in one of its topics or in a 32-byte word of its data. A contract in skip
+// (one the holder already has a transfer with in this transaction) is left out, as is one not
+// asked for (assetFilters, appFilter). Nothing is asked of the node here: the caller decides
+// whether the contract is a token, and the chain's balance, not the event, says what moved.
+func (s *Receipt) UnreadAssets(holder base.Address, assetFilters []base.Address, appFilter *AppearanceFilter, skip map[base.Address]bool) []*Log {
+	ret := make([]*Log, 0)
+	seen := make(map[base.Address]bool)
+	for i := range s.Logs {
+		log := &s.Logs[i]
+		if len(log.Topics) > 0 {
+			switch log.Topics[0] {
+			case topics.TransferTopic, topics.ApprovalTopic, topics.ApprovalForAllTopic:
+				continue
+			}
+		}
+		if skip[log.Address] || seen[log.Address] || !log.Names(holder) {
+			continue
+		}
+		if !IsAssetOfInterest(log.Address, assetFilters) || !appFilter.PassesLogFilter(log, []base.Address{holder}) {
+			continue
+		}
+		seen[log.Address] = true
+		ret = append(ret, log)
+	}
+	return ret
+}
+
+// Names is true if the log holds addr in one of its indexed topics (after the event's signature)
+// or in a 32-byte word of its data, where an address is stored right-aligned after 12 zero bytes.
+func (log *Log) Names(addr base.Address) bool {
+	for i := 1; i < len(log.Topics); i++ {
+		if base.HexToAddress(log.Topics[i].Hex()) == addr {
+			return true
+		}
+	}
+	want := "000000000000000000000000" + strings.TrimPrefix(strings.ToLower(addr.Hex()), "0x")
+	data := strings.ToLower(strings.TrimPrefix(log.Data, "0x"))
+	for i := 0; i+64 <= len(data); i += 64 {
+		if data[i:i+64] == want {
+			return true
+		}
+	}
+	return false
 }
 
 // mintsOrBurns is true if, among logs, the contract at asset logs a Transfer from 0x0 to holder

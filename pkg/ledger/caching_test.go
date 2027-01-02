@@ -70,8 +70,8 @@ func TestCachedStatementsNoteGapBetweenBlocks(t *testing.T) {
 	later.EndBal = *base.NewWei(110)
 	r.runningFromCache([]types.Statement{later})
 	want := fmt.Sprint("Discrepancy detected for", tbAsset, "at block", tbBlock, "running:", "90", "chain:", "100")
-	if r.lastReconNote != want {
-		t.Errorf("note = %q, want %q", r.lastReconNote, want)
+	if notes := *r.keptNotes; len(notes) == 0 || notes[0] != want {
+		t.Errorf("notes = %q, want %q first", notes, want)
 	}
 
 	// No gap: the next block starts where this one ended.

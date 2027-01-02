@@ -205,9 +205,11 @@ func (conn *Connection) getBalanceAt(addr base.Address, bn base.Blknum) (*base.W
 
 	// Write to disk cache using State type
 	state.Balance = *balance
-	state.Timestamp = conn.GetBlockTimestamp(bn)
-	if err := conn.WriteToCache(state, walk.Cache_State, state.Timestamp); err != nil {
-		logger.Warn("Failed to write ETH balance to cache:", err)
+	if ts, ok := conn.cacheTimestamp(bn); ok {
+		state.Timestamp = ts
+		if err := conn.WriteToCache(state, walk.Cache_State, state.Timestamp); err != nil {
+			logger.Warn("Failed to write ETH balance to cache:", err)
+		}
 	}
 
 	return balance, nil

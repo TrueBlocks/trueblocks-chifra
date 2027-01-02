@@ -104,6 +104,22 @@ func (mon *Monitor) AppearsBefore(bn base.Blknum) (bool, error) {
 	return cnt > 0, nil
 }
 
+// AppearanceBlocks is every block the monitored address appears in, in order, each once.
+func (mon *Monitor) AppearanceBlocks() ([]base.Blknum, error) {
+	apps, _, err := mon.ReadAndFilterAppearances(types.NewEmptyFilter(), false /* withCount */)
+	if err != nil {
+		return nil, err
+	}
+	blocks := make([]base.Blknum, 0, len(apps))
+	for _, app := range apps {
+		bn := base.Blknum(app.BlockNumber)
+		if len(blocks) == 0 || blocks[len(blocks)-1] != bn {
+			blocks = append(blocks, bn)
+		}
+	}
+	return blocks, nil
+}
+
 // AsSliceOfItemMaps reads appearances from the monitor and returns them as batched maps
 // ready for transaction processing
 func AsSliceOfItemMaps[T types.MappedType](mon *Monitor, filter *types.AppearanceFilter, reversed bool) ([]map[types.Appearance]*T, int, error) {

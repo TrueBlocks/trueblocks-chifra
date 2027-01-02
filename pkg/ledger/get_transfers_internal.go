@@ -11,22 +11,30 @@ import (
 )
 
 // -----------------------------------------------------------------
-func (r *Reconciler) getTransfersInternal(txs []*types.Transaction, fetchBalances bool) ([]*types.Transfer, []*types.Transfer, map[balanceOptions]*base.Wei, error) {
+// getTransfersInternal gathers the transactions' ETH and token transfers. With fetchBalances
+// (statements), it also gathers the probes (#4249, see getUnreconciledTransfers) and the chain
+// balances every transfer and probe will be settled against: the balance at its block and at the
+// block before.
+func (r *Reconciler) getTransfersInternal(txs []*types.Transaction, fetchBalances bool) ([]*types.Transfer, []*types.Transfer, []*types.Transfer, map[balanceOptions]*base.Wei, error) {
 	var allEthTransfers []*types.Transfer
 	var allTokenTransfers []*types.Transfer
+	var allProbes []*types.Transfer
 	balances := make(map[balanceOptions]*base.Wei)
 
 	for _, tx := range txs {
-		ethXfers, tokenXfers, err := r.getUnreconciledTransfers(tx)
+		ethXfers, tokenXfers, probes, err := r.getUnreconciledTransfers(tx, fetchBalances)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
+		allProbes = append(allProbes, probes...)
 
-		for _, xfer := range append(ethXfers, tokenXfers...) {
+		for _, xfer := range append(append(ethXfers, tokenXfers...), probes...) {
 			bn := xfer.BlockNumber
 			key := assetHolder{Asset: xfer.Asset, Holder: xfer.Holder}
 
-			if xfer.Asset == base.FAKE_ETH_ADDRESS {
+			if containsTransfer(probes, xfer) {
+				// a probe is kept apart, in allProbes; only its balances are gathered here
+			} else if xfer.Asset == base.FAKE_ETH_ADDRESS {
 				allEthTransfers = append(allEthTransfers, xfer)
 			} else {
 				allTokenTransfers = append(allTokenTransfers, xfer)
@@ -38,7 +46,7 @@ func (r *Reconciler) getTransfersInternal(txs []*types.Transaction, fetchBalance
 				if _, exists := balances[ahbKey]; !exists {
 					balance, err := r.balanceAt(key.Asset, key.Holder, bn)
 					if err != nil {
-						return nil, nil, nil, err
+						return nil, nil, nil, nil, err
 					}
 					balances[ahbKey] = balance
 				}
@@ -50,7 +58,7 @@ func (r *Reconciler) getTransfersInternal(txs []*types.Transaction, fetchBalance
 					if _, exists := balances[prevAhbKey]; !exists {
 						balance, err := r.balanceAt(key.Asset, key.Holder, prevBn)
 						if err != nil {
-							return nil, nil, nil, err
+							return nil, nil, nil, nil, err
 						}
 						balances[prevAhbKey] = balance
 					}
@@ -59,7 +67,17 @@ func (r *Reconciler) getTransfersInternal(txs []*types.Transaction, fetchBalance
 		}
 	}
 
-	return allEthTransfers, allTokenTransfers, balances, nil
+	return allEthTransfers, allTokenTransfers, allProbes, balances, nil
+}
+
+// containsTransfer is true if xfer is one of xfrs (the same transfer, not an equal one).
+func containsTransfer(xfrs []*types.Transfer, xfer *types.Transfer) bool {
+	for _, x := range xfrs {
+		if x == xfer {
+			return true
+		}
+	}
+	return false
 }
 
 // -----------------------------------------------------------------

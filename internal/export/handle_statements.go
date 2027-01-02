@@ -44,6 +44,11 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 				errorChan <- err
 				continue
 			}
+			appearanceBlocks, err := mon.AppearanceBlocks()
+			if err != nil {
+				errorChan <- err
+				continue
+			}
 			ledgerOpts := &ledger.ReconcilerOptions{
 				AccountFor:   mon.Address,
 				FirstBlock:   opts.FirstBlock,
@@ -57,6 +62,8 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 				// out in such a run may be incomplete.
 				NoCacheWrite:  len(opts.Fourbytes) > 0 || opts.Reverted,
 				StartsPartway: startsPartway,
+				// every block the account appears in, for locating gaps (#4249)
+				AppearanceBlocks: appearanceBlocks,
 			}
 			recon := ledger.NewReconciler(opts.Conn, ledgerOpts)
 

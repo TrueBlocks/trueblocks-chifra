@@ -371,9 +371,11 @@ func (conn *Connection) GetBalanceAtToken(token, holder base.Address, bn base.Bl
 
 	// Write to disk cache
 	tokenBalance.Balance = *balance
-	tokenBalance.Timestamp = conn.GetBlockTimestamp(bn)
-	if err := conn.WriteToCache(tokenBalance, walk.Cache_Tokens, tokenBalance.Timestamp); err != nil {
-		logger.Warn("Failed to write token balance to cache:", err)
+	if ts, ok := conn.cacheTimestamp(bn); ok {
+		tokenBalance.Timestamp = ts
+		if err := conn.WriteToCache(tokenBalance, walk.Cache_Tokens, tokenBalance.Timestamp); err != nil {
+			logger.Warn("Failed to write token balance to cache:", err)
+		}
 	}
 
 	return balance, nil

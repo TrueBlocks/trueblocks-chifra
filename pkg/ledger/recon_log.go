@@ -20,6 +20,9 @@ func (r *Reconciler) reconLog(a ...interface{}) {
 		return
 	}
 	r.lastReconNote = msg
+	if r.keptNotes != nil {
+		*r.keptNotes = append(*r.keptNotes, msg)
+	}
 
 	if os.Getenv("TEST_MODE") == "true" {
 		logger.TestLog(true, a...)
@@ -29,11 +32,22 @@ func (r *Reconciler) reconLog(a ...interface{}) {
 }
 
 // noteGap reports a gap between blocks: the running balance carried over from the asset's
-// previous block does not match the chain's balance at the start of this block. The same
-// note is made whether the statement was worked out fresh or read from the cache.
-func (r *Reconciler) noteGap(asset base.Address, blockNumber base.Blknum, running, chain *base.Wei) {
+// previous block (from) does not match the chain's balance at the start of this block. The same
+// note is made whether the statement was worked out fresh or read from the cache, and it is
+// followed by where the balance changed and why (locateGap, #4249).
+//
+// A gap that repeats the last one noted is dropped, located lines and all: a failed first try and
+// the try that follows it would otherwise report it twice.
+func (r *Reconciler) noteGap(asset base.Address, blockNumber base.Blknum, running, chain *base.Wei, from base.Blknum) {
+	msg := fmt.Sprint("Discrepancy detected for", asset, "at block", blockNumber,
+		"running:", running.Text(10), "chain:", chain.Text(10))
+	if msg == r.lastGapNote {
+		return
+	}
+	r.lastGapNote = msg
 	r.reconLog("Discrepancy detected for", asset, "at block", blockNumber,
 		"running:", running.Text(10), "chain:", chain.Text(10))
+	r.locateGap(asset, blockNumber, from)
 }
 
 // noteGapMade reports the gap recordGap recorded on a statement worked out fresh, from the
@@ -41,12 +55,13 @@ func (r *Reconciler) noteGap(asset base.Address, blockNumber base.Blknum, runnin
 // start of the block is begBal plus the beginning-balance correction. It is noted here, in the
 // order the statements were made, not as each asset is settled, so that a block's notes come out
 // in the same order as for statements read from the cache (#4250). A statement read from the
-// cache is checked against the running balance instead (runningFromCache).
-func (r *Reconciler) noteGapMade(stmt *types.Statement) {
+// cache is checked against the running balance instead (runningFromCache). from is the block of
+// the asset's previous statement (pendingItem.gapFrom).
+func (r *Reconciler) noteGapMade(stmt *types.Statement, from base.Blknum) {
 	if stmt.CorrectBegBalIn.IsZero() && stmt.CorrectBegBalOut.IsZero() {
 		return
 	}
-	r.noteGap(stmt.Asset, stmt.BlockNumber, &stmt.BegBal, stmt.BegBalOnChain())
+	r.noteGap(stmt.Asset, stmt.BlockNumber, &stmt.BegBal, stmt.BegBalOnChain(), from)
 }
 
 // noteStaleCache reports a statement read from the cache that was worked out on a different

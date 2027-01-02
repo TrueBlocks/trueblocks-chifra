@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
@@ -18,9 +19,15 @@ var (
 const tbBlock = base.Blknum(1000)
 
 func tbReconciler() *Reconciler {
+	noChain := errors.New("no chain in this test")
 	return &Reconciler{
 		Opts:    &ReconcilerOptions{AccountFor: tbHolder},
 		Running: make(map[assetHolder]runningBalance),
+		balanceReader: func(base.Address, base.Address, base.Blknum) (*base.Wei, error) {
+			return nil, noChain
+		},
+		logsReader: func(base.Blknum) ([]types.Log, error) { return nil, noChain },
+		keptNotes:  &[]string{},
 	}
 }
 

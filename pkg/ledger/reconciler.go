@@ -28,6 +28,9 @@ type ReconcilerOptions struct {
 	// NoCacheWrite is true when the run may drop some of the account's transactions in a block
 	// (--fourbytes, --reverted), so no block it works out is complete enough to cache.
 	NoCacheWrite bool
+	// AppearanceBlocks is every block the account appears in, in order, whatever the run's range.
+	// Locating a gap (#4249) asks whether a block where the balance changed is one of them.
+	AppearanceBlocks []base.Blknum
 }
 
 // -----------------------------------------------------------------
@@ -42,13 +45,20 @@ type Reconciler struct {
 	AssetMap       map[assetHolder]*types.Name
 	Names          map[base.Address]types.Name
 	lastReconNote  string
+	lastGapNote    string    // the last gap noted, so a repeated one is dropped with its located lines
+	keptNotes      *[]string // every note, in order, when a test asks for them
 	pending        *pendingBlock
 	ethEnd         *ethMark
 	ethBal         map[base.Blknum]*base.Wei
 	tokens         map[base.Address]bool
 	nfts           map[base.Address]bool
+	balanceOf      map[base.Address]bool   // whether a contract gives a balance, asked before probing it (#4249)
 	unreadable     map[balanceOptions]bool // token balances the contract gave none for (#4240)
 	nodeErr        error                   // a question isToken or isNft couldn't put to the node (#4215)
+	// balanceReader and logsReader replace the node for locateGap in tests (#4249)
+	balanceReader func(asset, holder base.Address, bn base.Blknum) (*base.Wei, error)
+	logsReader    func(bn base.Blknum) ([]types.Log, error)
+	locateNotice  func(msg string) // replaces the still-locating warning in tests (watchLocate)
 }
 
 // -----------------------------------------------------------------

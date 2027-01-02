@@ -376,7 +376,12 @@ func (opts *ExportOptions) getCaches() (caches map[walk.CacheType]bool) {
 		walk.Cache_Transactions: true,
 		walk.Cache_Payouts:      true,
 		walk.Cache_Statements:   opts.Statements || opts.Approvals,
-		walk.Cache_Traces:       opts.CacheTraces || (opts.Globals.Cache && (opts.Traces || opts.Neighbors)),
+		// the balances and logs statements read, locating gaps included (#4249): each is keyed by
+		// its block and written only once the block is final, so it never changes
+		walk.Cache_Tokens: opts.Statements,
+		walk.Cache_State:  opts.Statements,
+		walk.Cache_Logs:   opts.Statements,
+		walk.Cache_Traces: opts.CacheTraces || (opts.Globals.Cache && (opts.Traces || opts.Neighbors)),
 	}
 	// EXISTING_CODE
 	return

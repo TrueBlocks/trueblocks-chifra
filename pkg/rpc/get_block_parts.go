@@ -9,6 +9,19 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
+// cacheTimestamp is block bn's timestamp, for writing a value read at that block to the cache,
+// or false if the block's header can't be read. The cache writes only blocks old enough to be
+// final (base.IsFinal), judged by this timestamp; a timestamp of 0 would pass as final whatever
+// the block's age, so an unreadable one must stop the write instead (#4249). Block 0's real
+// timestamp is 0 as well: its values are read again rather than cached.
+func (conn *Connection) cacheTimestamp(bn base.Blknum) (base.Timestamp, bool) {
+	header, err := conn.GetBlockHeaderByNumber(bn)
+	if err != nil || header.Timestamp == 0 {
+		return 0, false
+	}
+	return header.Timestamp, true
+}
+
 // GetBlockTimestamp returns the timestamp associated with a given block
 func (conn *Connection) GetBlockTimestamp(bn base.Blknum) base.Timestamp {
 	block, _ := conn.GetBlockHeaderByNumber(bn)

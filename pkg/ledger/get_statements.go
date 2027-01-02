@@ -21,6 +21,10 @@ type pendingItem struct {
 	ddos   bool // its traces were an attack transaction's placeholder (shanghai.csv)
 	skip   bool // its token gave no balance in this block, so it is not kept (skipUnreadable)
 	spam   bool // a token transfer that looks like spam; breaks ties between null-transfer matches (spamSigns)
+	probe  bool // an empty statement that checks a token's balance after an unread event (#4249)
+	// gapFrom is the block of the asset's previous statement, when this statement starts with a
+	// gap from it (recordGap): the gap happened after that block. 0 if there is no gap.
+	gapFrom base.Blknum
 }
 
 // -----------------------------------------------------------------
@@ -183,7 +187,7 @@ func statementKeys(stmts []types.Statement) []assetHolder {
 func (r *Reconciler) holdStatements(node *types.AppNode[types.Transaction], pb *pendingBlock) error {
 	trans := node.Data()
 	logger.TestLog(true, "First pass: Fetching unreconciled transfers")
-	ethTransfers, tokenTransfers, balances, err := r.getTransfersInternal([]*types.Transaction{trans}, true)
+	ethTransfers, tokenTransfers, probes, balances, err := r.getTransfersInternal([]*types.Transaction{trans}, true)
 	if err != nil {
 		logger.TestLog(true, "Error getting unreconciled transfers:", err)
 		return err
@@ -206,26 +210,42 @@ func (r *Reconciler) holdStatements(node *types.AppNode[types.Transaction], pb *
 	}
 
 	for _, xfr := range tokenTransfers {
-		stmt := xfr.ToStatement(trans, r.Opts.AsEther)
-		stmt.Symbol = stmt.Asset.DefaultSymbol()
-		stmt.Decimals = base.Value(18)
-		if name, found := r.Names[stmt.Asset]; found {
-			if r.RemoveAirdrops && name.IsAirdrop() {
-				logger.TestLog(true, "Removing airdrop for", stmt.Asset, "at block", stmt.BlockNumber, ".", stmt.TransactionIndex)
-				continue
-			}
-			if name.Symbol != "" {
-				stmt.Symbol = name.Symbol
-			}
-			if name.Decimals != 0 {
-				stmt.Decimals = base.Value(name.Decimals)
-			}
+		if stmt := r.tokenStatement(xfr, trans); stmt != nil {
+			pb.items = append(pb.items, &pendingItem{stmt: stmt, node: node, spam: r.spamSigns(trans, stmt)})
+			logger.TestLog(true, "Holding token statement for asset:", stmt.Asset.Hex())
 		}
-		pb.items = append(pb.items, &pendingItem{stmt: stmt, node: node, spam: r.spamSigns(trans, stmt)})
-		logger.TestLog(true, "Holding token statement for asset:", stmt.Asset.Hex())
+	}
+
+	for _, xfr := range probes {
+		if stmt := r.tokenStatement(xfr, trans); stmt != nil {
+			pb.items = append(pb.items, &pendingItem{stmt: stmt, node: node, probe: true})
+			logger.TestLog(true, "Probe for", stmt.Asset.Hex(), "(unread event)")
+		}
 	}
 
 	return nil
+}
+
+// -----------------------------------------------------------------
+// tokenStatement makes a token transfer's statement, with the token's symbol and decimals from
+// the names database. It returns nil for a token named as an airdrop when airdrops are removed.
+func (r *Reconciler) tokenStatement(xfr *types.Transfer, trans *types.Transaction) *types.Statement {
+	stmt := xfr.ToStatement(trans, r.Opts.AsEther)
+	stmt.Symbol = stmt.Asset.DefaultSymbol()
+	stmt.Decimals = base.Value(18)
+	if name, found := r.Names[stmt.Asset]; found {
+		if r.RemoveAirdrops && name.IsAirdrop() {
+			logger.TestLog(true, "Removing airdrop for", stmt.Asset, "at block", stmt.BlockNumber, ".", stmt.TransactionIndex)
+			return nil
+		}
+		if name.Symbol != "" {
+			stmt.Symbol = name.Symbol
+		}
+		if name.Decimals != 0 {
+			stmt.Decimals = base.Value(name.Decimals)
+		}
+	}
+	return stmt
 }
 
 // -----------------------------------------------------------------
@@ -234,6 +254,7 @@ func (r *Reconciler) holdStatements(node *types.AppNode[types.Transaction], pb *
 // in one file (#4194). It returns the kept statements for the assets asked for (--asset), in the
 // order they were made: transaction by transaction, ETH first.
 func (r *Reconciler) settleBlock(pb *pendingBlock) ([]types.Statement, error) {
+	dropCoveredProbes(pb)
 	logger.TestLog(true, "")
 	logger.TestLog(true, fmt.Sprintf("~~~ Settling block %d: %d statements in %d transactions ~~~", pb.blockNumber, len(pb.items), len(pb.nodes)))
 	if err := r.settleEth(pb); err != nil {
@@ -273,8 +294,12 @@ func (r *Reconciler) settleBlock(pb *pendingBlock) ([]types.Statement, error) {
 		stmt := it.stmt
 		// here, in the order the statements were made, not as each asset is settled, so the notes
 		// come out in the same order as for statements read from the cache (runningFromCache)
-		r.noteGapMade(stmt)
+		r.noteGapMade(stmt, it.gapFrom)
 		r.noteEndCorrection(stmt)
+		if it.probe && !stmt.IsMaterial() {
+			// nothing moved: the probe found nothing, and is dropped without pricing or printing it
+			continue
+		}
 		asked := types.IsAssetOfInterest(stmt.Asset, r.Opts.AssetFilters)
 		var priceErr error
 		stmt.SpotPrice, stmt.PriceSource, priceErr = pricing.PriceUsd(r.Connection, stmt)
@@ -308,6 +333,28 @@ func (r *Reconciler) settleBlock(pb *pendingBlock) ([]types.Statement, error) {
 	}
 
 	return results, nil
+}
+
+// -----------------------------------------------------------------
+// dropCoveredProbes drops each probe (#4249) whose token has a statement from a transfer in the
+// same block. That statement's group reads the token's balance before and after the block
+// anyway, so anything an unread event moved is already settled there.
+func dropCoveredProbes(pb *pendingBlock) {
+	covered := make(map[base.Address]bool)
+	for _, it := range pb.items {
+		if !it.probe {
+			covered[it.stmt.Asset] = true
+		}
+	}
+	kept := pb.items[:0]
+	for _, it := range pb.items {
+		if it.probe && covered[it.stmt.Asset] {
+			logger.TestLog(true, "Probe for", it.stmt.Asset.Hex(), "dropped: the block has a statement for it")
+			continue
+		}
+		kept = append(kept, it)
+	}
+	pb.items = kept
 }
 
 // -----------------------------------------------------------------

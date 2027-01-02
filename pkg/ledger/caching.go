@@ -106,7 +106,7 @@ func (r *Reconciler) runningFromCache(stmts []types.Statement) {
 		if running, found := r.Running[key]; found && running.stmt != nil && running.stmt.BlockNumber != stmt.BlockNumber {
 			chainStart := stmt.BegBalOnChain()
 			if running.amt.Cmp(chainStart) != 0 {
-				r.noteGap(stmt.Asset, stmt.BlockNumber, &running.amt, chainStart)
+				r.noteGap(stmt.Asset, stmt.BlockNumber, &running.amt, chainStart, running.stmt.BlockNumber)
 			}
 			// The statement began where the asset's running balance stood when it was worked
 			// out. If that isn't where it stands now, it was worked out on a different history,
