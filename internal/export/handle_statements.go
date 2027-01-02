@@ -15,6 +15,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/monitor"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/output"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/ranges"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tokenfacts"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/utils"
 )
@@ -38,6 +39,10 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 			assetFilters = append(assetFilters, base.HexToAddress(asset))
 		}
 
+		// what the chain can't tell about tokens (old NFTs, rebasing tokens), shared by this export's
+		// accounts; rebasing tokens an account's gaps turn up are saved when it is done (#4249, #4254)
+		facts := tokenfacts.Load(opts.Globals.Chain)
+
 		for _, mon := range monitorArray {
 			startsPartway, err := mon.AppearsBefore(opts.FirstBlock)
 			if err != nil {
@@ -50,20 +55,18 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 				continue
 			}
 			ledgerOpts := &ledger.ReconcilerOptions{
-				AccountFor:   mon.Address,
-				FirstBlock:   opts.FirstBlock,
-				LastBlock:    opts.LastBlock,
-				AsEther:      opts.Globals.Ether,
-				UseTraces:    opts.Traces,
-				Reversed:     opts.Reversed,
-				AssetFilters: assetFilters,
-				AppFilters:   filter,
-				// Either option leaves some of the account's transactions out, so a block worked
-				// out in such a run may be incomplete.
-				NoCacheWrite:  len(opts.Fourbytes) > 0 || opts.Reverted,
-				StartsPartway: startsPartway,
-				// every block the account appears in, for locating gaps (#4249)
+				AccountFor:       mon.Address,
+				FirstBlock:       opts.FirstBlock,
+				LastBlock:        opts.LastBlock,
+				AsEther:          opts.Globals.Ether,
+				UseTraces:        opts.Traces,
+				Reversed:         opts.Reversed,
+				AssetFilters:     assetFilters,
+				AppFilters:       filter,
+				NoCacheWrite:     len(opts.Fourbytes) > 0 || opts.Reverted, // either leaves transactions out
+				StartsPartway:    startsPartway,
 				AppearanceBlocks: appearanceBlocks,
+				Facts:            facts,
 			}
 			recon := ledger.NewReconciler(opts.Conn, ledgerOpts)
 
@@ -200,6 +203,9 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 				}
 				bar.Finish(true /* newLine */)
 				summaries = append(summaries, tally.summary(mon.Address))
+				if err := facts.Save(); err != nil {
+					logger.Warn("could not save the token facts:", err)
+				}
 			}
 		}
 	}

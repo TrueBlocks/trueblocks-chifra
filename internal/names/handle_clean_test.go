@@ -282,10 +282,11 @@ func Test_cleanToken(t *testing.T) {
 			},
 			wantModified: true,
 			expectedName: &types.Name{
-				Decimals: 18,
-				IsErc20:  true,
-				Source:   "On chain",
-				Tags:     "50-Tokens:ERC20",
+				Decimals:    18,
+				DecimalsSet: true, // an answered decimals() is stated (#4254)
+				IsErc20:     true,
+				Source:      "On chain",
+				Tags:        "50-Tokens:ERC20",
 			},
 		},
 	}

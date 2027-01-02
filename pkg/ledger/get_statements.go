@@ -8,6 +8,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/pricing"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc/query"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tokenfacts"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
@@ -15,16 +16,14 @@ import (
 // pendingItem is one statement held back until its block is settled, with the transaction it
 // came from.
 type pendingItem struct {
-	stmt   *types.Statement
-	node   *types.AppNode[types.Transaction]
-	traced bool // an ETH statement worked out from the transaction's traces
-	ddos   bool // its traces were an attack transaction's placeholder (shanghai.csv)
-	skip   bool // its token gave no balance in this block, so it is not kept (skipUnreadable)
-	spam   bool // a token transfer that looks like spam; breaks ties between null-transfer matches (spamSigns)
-	probe  bool // an empty statement that checks a token's balance after an unread event (#4249)
-	// gapFrom is the block of the asset's previous statement, when this statement starts with a
-	// gap from it (recordGap): the gap happened after that block. 0 if there is no gap.
-	gapFrom base.Blknum
+	stmt    *types.Statement
+	node    *types.AppNode[types.Transaction]
+	traced  bool        // an ETH statement worked out from the transaction's traces
+	ddos    bool        // its traces were an attack transaction's placeholder (shanghai.csv)
+	skip    bool        // its token gave no balance in this block, so it is not kept (skipUnreadable)
+	spam    bool        // a token transfer that looks like spam; breaks ties between null-transfer matches (spamSigns)
+	probe   bool        // an empty statement that checks a token's balance after an unread event (#4249)
+	gapFrom base.Blknum // if it starts with a gap (recordGap): the asset's previous statement's block
 }
 
 // -----------------------------------------------------------------
@@ -241,9 +240,14 @@ func (r *Reconciler) tokenStatement(xfr *types.Transfer, trans *types.Transactio
 		if name.Symbol != "" {
 			stmt.Symbol = name.Symbol
 		}
-		if name.Decimals != 0 {
+		// a row that states its decimals is taken as it is, even 0 (#4254); unknown stays 18
+		if name.Decimals != 0 || name.DecimalsSet {
 			stmt.Decimals = base.Value(name.Decimals)
 		}
+	}
+	// an old NFT whose amounts count items has 0 decimals, whatever its name says (#4254)
+	if r.facts().Kind(stmt.Asset) == tokenfacts.KindNftCount {
+		stmt.Decimals = 0
 	}
 	return stmt
 }

@@ -180,7 +180,7 @@ func sameRow(a, b *types.Name) bool {
 		a.Name == b.Name &&
 		a.Symbol == b.Symbol &&
 		a.Source == b.Source &&
-		a.Decimals == b.Decimals &&
+		names.WrittenDecimals(a) == names.WrittenDecimals(b) &&
 		a.Deleted == b.Deleted &&
 		a.IsCustom == b.IsCustom &&
 		a.IsPrefund == b.IsPrefund &&
@@ -454,9 +454,15 @@ func cleanToken(name *types.Name, token *types.Token) (modified bool) {
 		}
 	}
 
-	if token.Decimals > 0 && name.Decimals != uint64(token.Decimals) {
-		name.Decimals = uint64(token.Decimals)
-		modified = true
+	// A decimals() that answers, even with 0, is written; one that doesn't answer leaves the row
+	// as it was (#4254). A nonzero count can only have come from an answer.
+	if token.HasDecimals || token.Decimals > 0 {
+		was := names.WrittenDecimals(name)
+		name.Decimals = token.Decimals
+		name.DecimalsSet = true
+		if names.WrittenDecimals(name) != was {
+			modified = true
+		}
 	}
 
 	if token.TokenType.IsErc721() && !name.IsErc721 {

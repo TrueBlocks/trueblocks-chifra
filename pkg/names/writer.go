@@ -57,10 +57,7 @@ func (w *NameWriter) Write(name *types.Name) (err error) {
 			return
 		}
 	}
-	var decimals string
-	if name.Decimals > 0 {
-		decimals = fmt.Sprint(name.Decimals)
-	}
+	decimals := WrittenDecimals(name) // empty if unknown; a stated 0 is kept (#4254)
 
 	err = w.csvWriter.Write([]string{
 		name.Tags,

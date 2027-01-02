@@ -35,9 +35,10 @@ type Name struct {
 	Tags        string       `json:"tags"`
 	Calcs       *NameCalcs   `json:"calcs,omitempty"`
 	// EXISTING_CODE
-	Prefund base.Wei `json:"prefund,omitempty"`
-	Parts   Parts    `json:"parts,omitempty"`
-	Count   uint64   `json:"count,omitempty"` // names carrying the tag, for chifra names --tags --count (#4181)
+	Prefund     base.Wei `json:"prefund,omitempty"`
+	Parts       Parts    `json:"parts,omitempty"`
+	Count       uint64   `json:"count,omitempty"` // names carrying the tag, for chifra names --tags --count (#4181)
+	DecimalsSet bool     `json:"-"`               // the row states its decimals, so 0 means zero, not unknown (#4254)
 	// EXISTING_CODE
 }
 

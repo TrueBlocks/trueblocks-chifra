@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tokenfacts"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/topics"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
@@ -112,9 +113,53 @@ func TestLocateDriftsEveryBlock(t *testing.T) {
 	c := &chainStub{balanceAt: func(bn base.Blknum) int64 { return int64(bn) * 3 }}
 	r := lgReconciler(c)
 	r.locateGap(tbAsset, 9000, 1000)
-	wantNotes(t, r, gapLine("the token did it: changes every block (at 8998 and 8999, no appearance)"))
+	wantNotes(t, r, gapLine("the token did it: changes every block (at 8998 and 8999, no appearance); now listed as a rebasing token"))
 	if c.reads != 4 {
 		t.Errorf("%d reads, want 4", c.reads)
+	}
+}
+
+// A token shown to change every block is listed, so its next gap in the same export isn't searched:
+// two reads (the ends, to be sure the chain's balance changed) and one line.
+func TestLocateListedTokenNotSearched(t *testing.T) {
+	c := &chainStub{balanceAt: func(bn base.Blknum) int64 { return int64(bn) * 3 }}
+	r := lgReconciler(c)
+	r.locateGap(tbAsset, 9000, 1000)
+	if !r.facts().IsRebasing(tbAsset) {
+		t.Fatal("the token was not listed")
+	}
+	c.reads = 0
+	*r.keptNotes = nil
+	r.locateGap(tbAsset, 20000, 9000)
+	wantNotes(t, r, gapLine("the token did it: listed as a rebasing token (not searched)"))
+	if c.reads != 2 {
+		t.Errorf("%d reads, want 2", c.reads)
+	}
+}
+
+// A token the export's list names from the start (the shipped list, or an earlier run's finds) is
+// not searched either, even where a search would find a single change.
+func TestLocateListedFromTheStart(t *testing.T) {
+	c := &chainStub{balanceAt: step(100, 654321, 50)}
+	r := lgReconciler(c)
+	r.Opts.Facts = tokenfacts.New()
+	r.Opts.Facts.AddRebasing(tbAsset)
+	r.locateGap(tbAsset, 1000001, 1)
+	wantNotes(t, r, gapLine("the token did it: listed as a rebasing token (not searched)"))
+	if c.reads != 2 {
+		t.Errorf("%d reads, want 2", c.reads)
+	}
+}
+
+// ETH is never listed: it can't rebase, and a gap in it is always searched.
+func TestLocateEthNeverListed(t *testing.T) {
+	c := &chainStub{balanceAt: step(100, 654321, 50)}
+	r := lgReconciler(c)
+	r.Opts.Facts = tokenfacts.New()
+	r.Opts.Facts.AddRebasing(base.FAKE_ETH_ADDRESS)
+	r.locateGap(base.FAKE_ETH_ADDRESS, 1000001, 1)
+	if len(*r.keptNotes) != 1 || strings.Contains((*r.keptNotes)[0], "listed") {
+		t.Errorf("notes %q, want a located line", *r.keptNotes)
 	}
 }
 
@@ -158,7 +203,7 @@ func TestLocateDriftFoundBySearch(t *testing.T) {
 	r.locateGap(tbAsset, 900000, 1)
 	wantNotes(t, r,
 		gapLine("located at 100000: 5, the token did it"),
-		gapLine("the token did it: changes every block from 400000 (at 400000 and 400001, no appearance); search stopped"),
+		gapLine("the token did it: changes every block from 400000 (at 400000 and 400001, no appearance); search stopped; now listed as a rebasing token"),
 	)
 	if c.reads > maxLocateReads {
 		t.Errorf("%d reads, cap is %d", c.reads, maxLocateReads)

@@ -39,6 +39,7 @@ type Token struct {
 	TokenType        TokenType      `json:"type"`
 	Calcs            *TokenCalcs    `json:"calcs,omitempty"`
 	// EXISTING_CODE
+	HasDecimals bool `json:"-"` // decimals() answered, so 0 means zero (#4254)
 	// EXISTING_CODE
 }
 

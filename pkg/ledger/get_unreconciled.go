@@ -6,6 +6,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc/query"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tokenfacts"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
@@ -171,10 +172,17 @@ func (r *Reconciler) isToken(addr base.Address) bool {
 // -----------------------------------------------------------------
 // isNft says whether the contract at addr is a non-fungible token (rpc IsNft). Each contract is
 // asked once per run. If the node never answered, nothing is remembered and r.nodeErr says why
-// (#4215).
+// (#4215). An NFT from before ERC-721 is answered from the token facts without asking, since the
+// chain can't tell it from a token (#4254): an nft-id contract is an NFT (its Transfer carries an
+// item id, not an amount); an nft-count contract is reconciled as a token with 0 decimals (its
+// amounts count items).
 func (r *Reconciler) isNft(addr base.Address) bool {
 	if known, ok := r.nfts[addr]; ok {
 		return known
+	}
+	if kind := r.facts().Kind(addr); kind != tokenfacts.KindNone {
+		r.nfts[addr] = kind == tokenfacts.KindNftId
+		return r.nfts[addr]
 	}
 	if r.nodeErr != nil {
 		return false // as in isToken

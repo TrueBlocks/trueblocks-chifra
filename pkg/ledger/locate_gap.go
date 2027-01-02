@@ -10,6 +10,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/tokenfacts"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/topics"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
@@ -49,9 +50,7 @@ type gapLocator struct {
 	shown  atomic.Int64 // reads, for the still-locating warning, which runs on its own goroutine
 	full   bool         // the cap was reached: there may be changes not found
 	found  []base.Blknum
-	// drift is the first of two blocks in a row where the balance changed with no appearance: the
-	// token changes it every block from there, and the search stopped (0 if not)
-	drift base.Blknum
+	drift  base.Blknum // first of two blocks in a row that changed with no appearance, where the search stopped
 }
 
 // locateGap reports where the gap a statement at block to started with came from (#4249). The
@@ -85,11 +84,15 @@ func (r *Reconciler) locateGap(asset base.Address, to, from base.Blknum) {
 	}
 
 	if asset != base.FAKE_ETH_ADDRESS {
+		if r.facts().IsRebasing(asset) {
+			note("%s: listed as a rebasing token (not searched)", sortTokenDidIt)
+			return
+		}
 		if drifts, err := g.driftsEveryBlock(lo, hi); err != nil {
 			note("not located: %v", err)
 			return
 		} else if drifts {
-			note("%s: changes every block (at %d and %d, no appearance)", sortTokenDidIt, hi-1, hi)
+			note("%s: changes every block (at %d and %d, no appearance)%s", sortTokenDidIt, hi-1, hi, r.listRebasing(asset))
 			return
 		}
 	}
@@ -117,10 +120,27 @@ func (r *Reconciler) locateGap(asset base.Address, to, from base.Blknum) {
 	}
 	switch {
 	case g.drift != 0:
-		note("%s: changes every block from %d (at %d and %d, no appearance); search stopped", sortTokenDidIt, g.drift, g.drift, g.drift+1)
+		note("%s: changes every block from %d (at %d and %d, no appearance); search stopped%s", sortTokenDidIt, g.drift, g.drift, g.drift+1, r.listRebasing(asset))
 	case g.full:
 		note("not fully located: stopped after %d reads", maxLocateReads)
 	}
+}
+
+// facts are the export's token facts, or empty ones if the export gave none (tests).
+func (r *Reconciler) facts() *tokenfacts.Facts {
+	if r.Opts.Facts == nil {
+		r.Opts.Facts = tokenfacts.New()
+	}
+	return r.Opts.Facts
+}
+
+// listRebasing lists a token just shown to change balances on its own, so the export's later gaps
+// for it aren't searched, and says so on the line that showed it.
+func (r *Reconciler) listRebasing(asset base.Address) string {
+	if r.facts().AddRebasing(asset) {
+		return "; now listed as a rebasing token"
+	}
+	return ""
 }
 
 // read gets the asset's balance at block bn, once.

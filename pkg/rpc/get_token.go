@@ -144,6 +144,7 @@ func (conn *Connection) GetTokenState(tokenAddress base.Address, hexBlockNo stri
 	token = &types.Token{
 		Address:     tokenAddress,
 		Decimals:    decimals,
+		HasDecimals: parseErr == nil,
 		Name:        name,
 		Symbol:      symbol,
 		TotalSupply: *totalSupply,

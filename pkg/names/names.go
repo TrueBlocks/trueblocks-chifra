@@ -111,19 +111,20 @@ func (gr *NameReader) Read() (types.Name, error) {
 	}
 
 	return types.Name{
-		Tags:       col("tags"),
-		Address:    base.HexToAddress(strings.ToLower(col("address"))),
-		Name:       col("name"),
-		Decimals:   base.MustParseUint64(col("decimals")),
-		Symbol:     col("symbol"),
-		Source:     col("source"),
-		Deleted:    col("deleted") == "true",
-		IsCustom:   col("isCustom") == "true",
-		IsPrefund:  col("isPrefund") == "true",
-		IsContract: col("isContract") == "true",
-		IsErc20:    col("isErc20") == "true",
-		IsErc721:   col("isErc721") == "true",
-		Notes:      col("notes"),
+		Tags:        col("tags"),
+		Address:     base.HexToAddress(strings.ToLower(col("address"))),
+		Name:        col("name"),
+		Decimals:    base.MustParseUint64(col("decimals")),
+		DecimalsSet: strings.TrimSpace(col("decimals")) != "", // empty means unknown (#4254)
+		Symbol:      col("symbol"),
+		Source:      col("source"),
+		Deleted:     col("deleted") == "true",
+		IsCustom:    col("isCustom") == "true",
+		IsPrefund:   col("isPrefund") == "true",
+		IsContract:  col("isContract") == "true",
+		IsErc20:     col("isErc20") == "true",
+		IsErc721:    col("isErc721") == "true",
+		Notes:       col("notes"),
 	}, nil
 }
 
