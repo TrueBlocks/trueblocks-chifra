@@ -49,6 +49,15 @@ func (r *Reconciler) noteGapMade(stmt *types.Statement) {
 	r.noteGap(stmt.Asset, stmt.BlockNumber, &stmt.BegBal, stmt.BegBalOnChain())
 }
 
+// noteStaleCache reports a statement read from the cache that was worked out on a different
+// history: it began at a running balance other than the one the asset has now (#4215). Its
+// corrections may be wrong; the block is still read, as every cached block is, and decaching
+// the account works it out again.
+func (r *Reconciler) noteStaleCache(stmt *types.Statement, running *base.Wei) {
+	r.reconLog("Cached statement for", stmt.Asset, "at block", stmt.BlockNumber,
+		"was worked out from another balance; cached:", stmt.BegBal.Text(10), "running:", running.Text(10))
+}
+
 // noteEndCorrection reports an end-of-block correction (#4250): the block's events leave the
 // balance at X, but the chain's balance at the end of the block is Y. Only the last statement of
 // an asset's block carries one. It is worked out from the finished statement, whose calculated

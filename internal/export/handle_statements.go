@@ -23,6 +23,8 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 	// one line per address on how many statements needed a correction (#4203), printed after all
 	// output is written so it never falls inside it
 	summaries := make([]string, 0, len(monitorArray))
+	// accounts whose export stopped at an error (#4215): the command fails once all are done
+	stopped := 0
 	fetchData := func(modelChan chan types.Modeler, errorChan chan error) {
 		filter := types.NewFilter(
 			opts.Reversed,
@@ -74,12 +76,22 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 
 				var tally correctionTally
 				finished := false
+				// An error that survives the node retries stops this account at the block it hit
+				// (#4215): the statements before it are output (and cached, as always); nothing
+				// from that block on is output or cached, so no gap is made up from a block that
+				// was never read. The next account goes on.
+				halted := false
+				stop := func(err error) {
+					errorChan <- fmt.Errorf("export of %s stopped at %w", mon.Address.Hex(), err)
+					halted = true
+					stopped++
+				}
 				for _, thisMap := range sliceOfMaps {
 					if rCtx.WasCanceled() {
 						return
 					}
 
-					if finished {
+					if finished || halted {
 						continue
 					}
 
@@ -107,8 +119,9 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 					errChan := make(chan error)
 					go utils.IterateOverMap(iterCtx, errChan, thisMap, iterFunc)
 					if stepErr := <-errChan; stepErr != nil {
-						errorChan <- stepErr
-						return
+						iterCancel() // batches not yet started are not fetched
+						stop(fmt.Errorf("reading its transactions: %w", stepErr))
+						continue
 					}
 
 					txArray := make([]*types.Transaction, 0, len(thisMap))
@@ -142,8 +155,9 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 					for node := list.Head; node != nil; node = node.Next() {
 						i++
 						if statements, err := recon.GetStatements(node); err != nil {
-							errorChan <- err
-
+							// the statements of the blocks before this one are still sent below
+							stop(err)
+							break
 						} else if len(statements) > 0 {
 							items = append(items, statements...)
 						}
@@ -190,6 +204,10 @@ func (opts *ExportOptions) HandleStatements(rCtx *output.RenderCtx, monitorArray
 	}
 
 	err := output.StreamMany(rCtx, fetchData, opts.Globals.OutputOptsWithExtra(extraOpts))
+	if err == nil && stopped > 0 {
+		// the command fails, so a script sees it (#4215); the JSON is then left unclosed
+		err = fmt.Errorf("the export stopped early for %d account(s): see the error above", stopped)
+	}
 	logSummaries := func() {
 		for _, summary := range summaries {
 			logger.Info(summary)

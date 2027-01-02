@@ -15,6 +15,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc/query"
 	"github.com/ethereum/go-ethereum/ethclient"
+	gethrpc "github.com/ethereum/go-ethereum/rpc"
 )
 
 // GetClientVersion returns the version of the client
@@ -93,11 +94,12 @@ func (conn *Connection) getClient() (*ethclient.Client, error) {
 	defer clientMutex.Unlock()
 
 	if perProviderClientMap[provider] == nil {
-		ec, err := ethclient.Dial(provider)
-		if err != nil || ec == nil {
+		// with query's HTTP client, so a request through it can't hang for good either (#4215)
+		rc, err := gethrpc.DialOptions(context.Background(), provider, gethrpc.WithHTTPClient(query.NodeClient))
+		if err != nil || rc == nil {
 			logger.Panic("Missdial("+provider+"):", err)
 		}
-		perProviderClientMap[provider] = ec
+		perProviderClientMap[provider] = ethclient.NewClient(rc)
 	}
 	return perProviderClientMap[provider], nil
 }

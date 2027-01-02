@@ -7,6 +7,7 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/pricing"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/rpc/query"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/types"
 )
 
@@ -94,7 +95,7 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 	logger.TestLog(true, fmt.Sprintf("~~~ Entering: %d.%d ~~~", trans.BlockNumber, trans.TransactionIndex))
 	if err := r.holdStatements(node, pb); err != nil {
 		r.pending = nil
-		return nil, err
+		return nil, fmt.Errorf("block %d tx %d: %w", trans.BlockNumber, trans.TransactionIndex, err)
 	}
 	logger.TestLog(true, fmt.Sprintf("~~~ Leaving: %d.%d ~~~", node.CurBlock(), node.CurTxId()))
 
@@ -104,9 +105,12 @@ func (r *Reconciler) GetStatements(node *types.AppNode[types.Transaction]) ([]ty
 
 	r.pending = nil
 	results, err := r.settleBlock(pb)
+	if err != nil {
+		return nil, fmt.Errorf("block %d: %w", pb.blockNumber, err)
+	}
 	logger.TestLog(true, "------------------------------------", len(results), "statements generated.")
 	logger.TestLog(true, "")
-	return results, err
+	return results, nil
 }
 
 // -----------------------------------------------------------------
@@ -272,7 +276,12 @@ func (r *Reconciler) settleBlock(pb *pendingBlock) ([]types.Statement, error) {
 		r.noteGapMade(stmt)
 		r.noteEndCorrection(stmt)
 		asked := types.IsAssetOfInterest(stmt.Asset, r.Opts.AssetFilters)
-		stmt.SpotPrice, stmt.PriceSource, _ = pricing.PriceUsd(r.Connection, stmt)
+		var priceErr error
+		stmt.SpotPrice, stmt.PriceSource, priceErr = pricing.PriceUsd(r.Connection, stmt)
+		if query.NodeFailed(priceErr) {
+			// a price of 0 would be cached with the statement for good (#4215)
+			return nil, fmt.Errorf("reading the price of %s: %w", stmt.Asset.Hex(), priceErr)
+		}
 		if r.ShowDebugging && asked {
 			stmt.DebugStatement(it.node)
 		}

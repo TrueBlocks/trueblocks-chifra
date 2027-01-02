@@ -86,7 +86,13 @@ func (conn *Connection) getTransactionByAppearance(app *types.Appearance, traceR
 		return tx, nil
 	}
 
-	blockTs := conn.GetBlockTimestamp(bn)
+	// the header's error is returned: a timestamp of 0 would go into the receipt request and the
+	// cache write (#4215)
+	header, err := conn.GetBlockHeaderByNumber(bn)
+	if err != nil {
+		return nil, fmt.Errorf("reading the header of block %d: %w", bn, err)
+	}
+	blockTs := header.Timestamp
 	if bn == 0 {
 		if tx, err := conn.GetTransactionPrefundByApp(&theApp); err != nil {
 			return nil, err

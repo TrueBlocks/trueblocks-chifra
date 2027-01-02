@@ -179,7 +179,7 @@ func (r *Reconciler) traceStatement(node *types.AppNode[types.Transaction]) (*ty
 	traces, _, err := r.Connection.GetTraces(rpc.TxTracesOf(trans, rpc.HideAttack))
 	if err != nil {
 		logger.TestLog(true, "Error getting traces:", err)
-		return nil, false, false, err
+		return nil, false, false, fmt.Errorf("reading traces: %w", err)
 	}
 	xfr, err := trans.TracesToTransfer(traces, r.Opts.AccountFor)
 	if err != nil {

@@ -156,7 +156,11 @@ func (r *Reconciler) readQuietBalance(bn base.Blknum, which string) (*base.Wei, 
 	if countReads() {
 		logger.Info(fmt.Sprintf("ledger: quiet-block balance read (%s) at %d", which, bn))
 	}
-	return r.Connection.GetBalanceAtToken(base.FAKE_ETH_ADDRESS, r.Opts.AccountFor, bn)
+	bal, err := r.Connection.GetBalanceAtToken(base.FAKE_ETH_ADDRESS, r.Opts.AccountFor, bn)
+	if err != nil {
+		return nil, fmt.Errorf("reading the ETH balance at block %d: %w", bn, err)
+	}
+	return bal, nil
 }
 
 // -----------------------------------------------------------------

@@ -12,6 +12,13 @@ import (
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/walk"
 )
 
+// isClientFailure says an error from go-ethereum's client is the node's failure, not its answer
+// (#4215): an answer the node sent back carries an error code.
+func isClientFailure(err error) bool {
+	var nodeErr interface{ ErrorCode() int }
+	return !errors.As(err, &nodeErr)
+}
+
 type StateFilters struct {
 	BalanceCheck func(address base.Address, balance *base.Wei) bool
 }
@@ -184,10 +191,15 @@ func (conn *Connection) getBalanceAt(addr base.Address, bn base.Blknum) (*base.W
 		return &zero, err
 	} else {
 		defer ec.Close()
-		if ret, err := ec.BalanceAt(context.Background(), addr.Common(), base.BiFromBn(bn)); err != nil {
-			return (*base.Wei)(ret), err
-		} else {
+		// This call goes through go-ethereum's client, not query, so it is retried here (#4215).
+		what := fmt.Sprintf("a balance read at block %d", bn)
+		err := query.WithRetry(what, func() error {
+			ret, err := ec.BalanceAt(context.Background(), addr.Common(), base.BiFromBn(bn))
 			balance = (*base.Wei)(ret)
+			return err
+		}, isClientFailure)
+		if err != nil {
+			return balance, err
 		}
 	}
 

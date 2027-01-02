@@ -62,6 +62,10 @@ type JsonWriter struct {
 	ShouldWriteMeta bool
 	// Should writer write newline after `Close`
 	ShouldWriteNewline bool
+	// LogErrors is set only when chifra runs as a command: each error is then also logged, so it
+	// is seen outside the JSON (#4215). The SDK and the API server leave it unset: their callers
+	// get the errors back.
+	LogErrors bool
 	DefaultField
 }
 

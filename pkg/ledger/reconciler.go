@@ -48,6 +48,7 @@ type Reconciler struct {
 	tokens         map[base.Address]bool
 	nfts           map[base.Address]bool
 	unreadable     map[balanceOptions]bool // token balances the contract gave none for (#4240)
+	nodeErr        error                   // a question isToken or isNft couldn't put to the node (#4215)
 }
 
 // -----------------------------------------------------------------

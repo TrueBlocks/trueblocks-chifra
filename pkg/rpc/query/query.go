@@ -6,15 +6,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
+
+	gethrpc "github.com/ethereum/go-ethereum/rpc"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/config"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/debug"
+	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
 )
 
 // Params are used during calls to the RPC.
@@ -94,6 +99,110 @@ func IsContractFailure(err error) bool {
 // ErrNoReply means a batch reply had no answer for one of its requests.
 var ErrNoReply = errors.New("the node sent no reply for this request")
 
+// ErrNodeFailed marks a request the node never answered (#4215): the connection failed (refused,
+// dropped, reset, timed out) or the node answered an HTTP error, even after any retries. It is
+// wrapped around the last error, so errors.Is finds it however the error is wrapped later.
+var ErrNodeFailed = errors.New("the node did not answer")
+
+// NodeFailed says the node left a question unanswered: it never answered (ErrNodeFailed), or a
+// batch reply left this request out (ErrNoReply). The answer isn't known, so it must not be
+// taken for "no" (#4215). An error the node did send back (an *RpcError) is not this.
+func NodeFailed(err error) bool {
+	return errors.Is(err, ErrNodeFailed) || errors.Is(err, ErrNoReply)
+}
+
+// NodeTimeout is how long one request to the node may take, answer included, before it is given
+// up as hung (#4215). A hang then counts as a passing fault and is retried. It is far longer than
+// any request a working node takes, so only a request that will never be answered reaches it.
+const NodeTimeout = 2 * time.Minute
+
+// NodeClient sends every request to the node, so none can hang for good (NodeTimeout). The RPC
+// client go-ethereum makes (rpc getClient) uses it too.
+var NodeClient = &http.Client{Timeout: NodeTimeout}
+
+// retryWaits are the waits before each retry of a passing fault (see passing): three retries,
+// about 7 seconds in all (#4215).
+var retryWaits = []time.Duration{1 * time.Second, 2 * time.Second, 4 * time.Second}
+
+// WithRetry calls try until it succeeds. An error nodeFailed says is the node's failure, not its
+// answer, is returned wrapped in ErrNodeFailed: at once if nothing answers at all (see passing),
+// else after the retries retryWaits gives, each warned about. Any other error is returned at
+// once, as it is: asking again gives the same answer (#4215).
+func WithRetry(what string, try func() error, nodeFailed func(error) bool) error {
+	for i := 0; ; i++ {
+		err := try()
+		if err == nil || !nodeFailed(err) {
+			return err
+		}
+		if i == len(retryWaits) || !passing(err) {
+			return fmt.Errorf("%w: %w", ErrNodeFailed, err)
+		}
+		logger.Warn(fmt.Sprintf("The node did not answer %s (%v); trying again in %v", what, err, retryWaits[i]))
+		time.Sleep(retryWaits[i])
+	}
+}
+
+// passing says a node failure may pass if asked again: the connection dropped, was reset or timed
+// out, or the node answered HTTP 429 or 5xx. A refused connection, a bad address or any other
+// HTTP error are not retried: nothing listening, or a setup problem, won't mend in 7 seconds, and
+// a node that is off fails as fast as it did before the retries (#4215).
+func passing(err error) bool {
+	var statusErr *httpStatusError
+	if errors.As(err, &statusErr) {
+		return statusErr.code == http.StatusTooManyRequests || statusErr.code >= 500
+	}
+	var gethErr gethrpc.HTTPError
+	if errors.As(err, &gethErr) {
+		return gethErr.StatusCode == http.StatusTooManyRequests || gethErr.StatusCode >= 500
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
+}
+
+// httpStatusError is an HTTP reply other than 200.
+type httpStatusError struct {
+	status string
+	code   int
+}
+
+func (e *httpStatusError) Error() string {
+	return fmt.Sprintf("%s: %d", e.status, e.code)
+}
+
+// post sends one request body to the node and returns the reply's body. Every error it returns
+// is the node's failure, so it is retried as WithRetry says, unless retry is unset: then the
+// request is sent once and its error returned as it is. send makes a fresh request each time,
+// since a request's body is used up when sent. A status other than 200 is an error, unless
+// anyStatus is set and it is not 429 or 5xx: then its body is returned as it is (a batch reads
+// the node's refusal from it).
+func post(method string, anyStatus, retry bool, send func() (*http.Response, error)) ([]byte, error) {
+	var body []byte
+	try := func() error {
+		response, err := send()
+		if err != nil {
+			return err
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			statusErr := &httpStatusError{status: response.Status, code: response.StatusCode}
+			if !anyStatus || passing(statusErr) {
+				return statusErr
+			}
+		}
+		body, err = io.ReadAll(response.Body)
+		return err
+	}
+	if !retry {
+		return body, try()
+	}
+	err := WithRetry(method, try, func(error) bool { return true })
+	return body, err
+}
+
 // BatchResult is one request's answer in a batch: its result, or the error the node sent for it
 // (an *RpcError), or ErrNoReply. Result is nil when Err is set.
 type BatchResult[T any] struct {
@@ -130,17 +239,17 @@ func QueryUrl[T any](url string, method string, params Params) (*T, error) {
 
 // QueryWithHeaders returns a single result for a given method and params.
 func QueryWithHeaders[T any](url string, headers map[string]string, method string, params Params) (*T, error) {
-	return queryWithClient[T](&http.Client{}, url, headers, method, params)
+	return queryWithClient[T](NodeClient, true, url, headers, method, params)
 }
 
 // QueryWithin is like Query, but gives up with an error if the node has not answered within
-// the timeout
+// the timeout. It is not retried: its caller takes a slow answer as an answer (#4215).
 func QueryWithin[T any](chain string, method string, params Params, timeout time.Duration) (*T, error) {
 	url := config.GetChain(chain).GetRpcProvider()
-	return queryWithClient[T](&http.Client{Timeout: timeout}, url, map[string]string{}, method, params)
+	return queryWithClient[T](&http.Client{Timeout: timeout}, false, url, map[string]string{}, method, params)
 }
 
-func queryWithClient[T any](client *http.Client, url string, headers map[string]string, method string, params Params) (*T, error) {
+func queryWithClient[T any](client *http.Client, retry bool, url string, headers map[string]string, method string, params Params) (*T, error) {
 	payloadToSend := rpcPayload{
 		Jsonrpc: "2.0",
 		Method:  method,
@@ -150,41 +259,35 @@ func queryWithClient[T any](client *http.Client, url string, headers map[string]
 
 	debug.DebugCurl(rpcDebug{url: url, payload: payloadToSend, headers: headers})
 
-	if plBytes, err := json.Marshal(payloadToSend); err != nil {
+	plBytes, err := json.Marshal(payloadToSend)
+	if err != nil {
 		return nil, err
-	} else {
-		body := bytes.NewReader(plBytes)
-		if request, err := http.NewRequest("POST", url, body); err != nil {
-			return nil, err
-		} else {
-			request.Header.Set("Content-Type", "application/json")
-			for key, value := range headers {
-				request.Header.Set(key, value)
-			}
-
-			if response, err := client.Do(request); err != nil {
-				return nil, err
-			} else if response.StatusCode != 200 {
-				return nil, fmt.Errorf("%s: %d", response.Status, response.StatusCode)
-			} else {
-				defer response.Body.Close()
-
-				if theBytes, err := io.ReadAll(response.Body); err != nil {
-					return nil, err
-				} else {
-					var result rpcResponse[T]
-					if err = json.Unmarshal(theBytes, &result); err != nil {
-						return nil, err
-					} else {
-						if result.Error != nil {
-							return nil, result.Error
-						}
-						return &result.Result, nil
-					}
-				}
-			}
-		}
 	}
+
+	send := func() (*http.Response, error) {
+		request, err := http.NewRequest("POST", url, bytes.NewReader(plBytes))
+		if err != nil {
+			return nil, err
+		}
+		request.Header.Set("Content-Type", "application/json")
+		for key, value := range headers {
+			request.Header.Set(key, value)
+		}
+		return client.Do(request)
+	}
+
+	theBytes, err := post(method, false, retry, send)
+	if err != nil {
+		return nil, err
+	}
+	var result rpcResponse[T]
+	if err = json.Unmarshal(theBytes, &result); err != nil {
+		return nil, err
+	}
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	return &result.Result, nil
 }
 
 // QueryBatch batches requests to the node. Each request's answer is stored in the map under the
@@ -227,17 +330,14 @@ func QueryBatchWithHeaders[T any](chain string, headers map[string]string, batch
 		return nil, err
 	}
 
-	body := bytes.NewReader(plBytes)
-	if response, err := http.Post(url, "application/json", body); err != nil {
-		return nil, err
-	} else {
-		defer response.Body.Close()
-		if theBytes, err := io.ReadAll(response.Body); err != nil {
-			return nil, err
-		} else {
-			return matchReplies[T](keys, ids, theBytes)
-		}
+	send := func() (*http.Response, error) {
+		return NodeClient.Post(url, "application/json", bytes.NewReader(plBytes))
 	}
+	theBytes, err := post(fmt.Sprintf("a batch of %d requests", len(payloadToSend)), true, true, send)
+	if err != nil {
+		return nil, err
+	}
+	return matchReplies[T](keys, ids, theBytes)
 }
 
 // matchReplies pairs a batch reply with its requests by id, as JSON-RPC asks, since a node may

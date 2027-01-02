@@ -37,6 +37,7 @@ func PreRunWithJsonWriter(cmdName string, getOptions func() *globals.GlobalOptio
 		// If we need to output JSON, init JsonWriter...
 		if opts.Format == "json" {
 			jw := output.NewDefaultJsonWriter(outputWriter, true)
+			jw.LogErrors = true
 			opts.Writer = jw
 		} else {
 			// ...or set the default writer as global writer for the current command
@@ -88,6 +89,7 @@ func SetWriterForCommand(cmdName string, opts *globals.GlobalOptions) {
 	if !ok && wantsJson {
 		w := opts.GetOutputFileWriter()
 		jw := output.NewDefaultJsonWriter(w, true)
+		jw.LogErrors = true
 		opts.Writer = jw
 	}
 

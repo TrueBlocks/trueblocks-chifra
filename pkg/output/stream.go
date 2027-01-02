@@ -177,6 +177,10 @@ func StreamMany(rCtx *RenderCtx, fetchData fetchDataFunc, options OutputOptions)
 			errsMutex.Lock()
 			if isJson {
 				jw.WriteError(err)
+				if jw.LogErrors {
+					// also on screen: an error only inside the JSON goes unseen in a normal run (#4215)
+					logger.Error(err.Error())
+				}
 			} else {
 				errsToReport = append(errsToReport, err.Error())
 			}

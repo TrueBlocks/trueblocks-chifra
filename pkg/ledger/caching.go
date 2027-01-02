@@ -108,6 +108,12 @@ func (r *Reconciler) runningFromCache(stmts []types.Statement) {
 			if running.amt.Cmp(chainStart) != 0 {
 				r.noteGap(stmt.Asset, stmt.BlockNumber, &running.amt, chainStart)
 			}
+			// The statement began where the asset's running balance stood when it was worked
+			// out. If that isn't where it stands now, it was worked out on a different history,
+			// such as a run that lost earlier blocks to a node error (#4215).
+			if running.amt.Cmp(&stmt.BegBal) != 0 {
+				r.noteStaleCache(stmt, &running.amt)
+			}
 		}
 		r.noteEndCorrection(stmt)
 		r.Running[key] = runningBalance{

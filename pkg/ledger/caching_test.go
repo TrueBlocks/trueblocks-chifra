@@ -63,8 +63,10 @@ func TestCachedStatementsNoteGapBetweenBlocks(t *testing.T) {
 		t.Fatalf("unexpected note for the first statement: %s", r.lastReconNote)
 	}
 
+	// as recordGap writes it: it began at the running balance, the gap in its correction
 	later := *tbStatement(1, 10, 0)
-	later.BegBal = *base.NewWei(100)
+	later.BegBal = *base.NewWei(90)
+	later.CorrectBegBalIn = *base.NewWei(10)
 	later.EndBal = *base.NewWei(110)
 	r.runningFromCache([]types.Statement{later})
 	want := fmt.Sprint("Discrepancy detected for", tbAsset, "at block", tbBlock, "running:", "90", "chain:", "100")
@@ -79,6 +81,38 @@ func TestCachedStatementsNoteGapBetweenBlocks(t *testing.T) {
 	next.BegBal = *base.NewWei(110)
 	next.EndBal = *base.NewWei(110)
 	r.runningFromCache([]types.Statement{next})
+	if r.lastReconNote != "" {
+		t.Errorf("unexpected note: %s", r.lastReconNote)
+	}
+}
+
+// A cached statement that began at a running balance other than today's was worked out on a
+// different history, such as a run that lost blocks to a node error: it is reported (#4215).
+func TestCachedStatementsNoteStaleCache(t *testing.T) {
+	r := tbReconciler()
+	earlier := *tbStatement(1, 0, 0)
+	earlier.BlockNumber = tbBlock - 5
+	earlier.BegBal = *base.NewWei(90)
+	earlier.EndBal = *base.NewWei(90)
+	r.runningFromCache([]types.Statement{earlier})
+
+	// worked out when the running balance was 100 (the run missed a block), the chain agreeing
+	later := *tbStatement(1, 10, 0)
+	later.BegBal = *base.NewWei(100)
+	later.EndBal = *base.NewWei(110)
+	r.runningFromCache([]types.Statement{later})
+	want := fmt.Sprint("Cached statement for", tbAsset, "at block", tbBlock,
+		"was worked out from another balance; cached:", "100", "running:", "90")
+	if r.lastReconNote != want {
+		t.Errorf("note = %q, want %q", r.lastReconNote, want)
+	}
+
+	// the asset's second statement in the block is not compared: it began where the first ended
+	r.lastReconNote = ""
+	second := *tbStatement(2, 0, 5)
+	second.BegBal = *base.NewWei(110)
+	second.EndBal = *base.NewWei(105)
+	r.runningFromCache([]types.Statement{second})
 	if r.lastReconNote != "" {
 		t.Errorf("unexpected note: %s", r.lastReconNote)
 	}

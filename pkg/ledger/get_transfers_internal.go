@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/base"
 	"github.com/TrueBlocks/trueblocks-chifra/v6/pkg/logger"
@@ -86,5 +87,8 @@ func (r *Reconciler) balanceAt(asset, holder base.Address, bn base.Blknum) (*bas
 		logger.Warn("Token", asset.Hex(), "gives no balance for", holder.Hex(), "at block", bn, "(balanceOf failed or answered no number)")
 		return nil, nil
 	}
-	return bal, err
+	if err != nil {
+		return nil, fmt.Errorf("reading the balance of %s at block %d: %w", asset.Hex(), bn, err)
+	}
+	return bal, nil
 }

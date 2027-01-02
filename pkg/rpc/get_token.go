@@ -185,8 +185,9 @@ const (
 )
 
 // IsNft says whether the contract at addr is a non-fungible token, asked at the latest block
-// (nftFromAnswers has the rule). If the question cannot be asked, the answer is no.
-func (conn *Connection) IsNft(addr base.Address) bool {
+// (nftFromAnswers has the rule). If the contract can't answer, the answer is no. If the node
+// never answered (query.NodeFailed), the error is returned instead (#4215).
+func (conn *Connection) IsNft(addr base.Address) (bool, error) {
 	call := func(key, data string) query.BatchPayload {
 		return query.BatchPayload{
 			Key: key,
@@ -204,16 +205,18 @@ func (conn *Connection) IsNft(addr base.Address) bool {
 		call("decimals", string(tokenStateDecimals)),
 	}
 	batch, err := query.QueryBatch[string](conn.Chain, payloads)
-	if err != nil {
-		logger.Warn("Could not ask whether", addr.Hex(), "is an NFT, taken as no:", err)
-		return false
+	if err == nil {
+		var results map[string]string
+		if results, err = answers(batch, "erc721", "erc721draft", "erc165", "erc165invalid", "decimals"); err == nil {
+			return nftFromAnswers(results), nil
+		}
 	}
-	results, err := answers(batch, "erc721", "erc721draft", "erc165", "erc165invalid", "decimals")
-	if err != nil {
-		logger.Warn("Could not ask whether", addr.Hex(), "is an NFT, taken as no:", err)
-		return false
+	if query.NodeFailed(err) {
+		// the node never answered: the answer isn't known, so it must not be taken as no (#4215)
+		return false, fmt.Errorf("asking whether %s is an NFT: %w", addr.Hex(), err)
 	}
-	return nftFromAnswers(results)
+	logger.Warn("Could not ask whether", addr.Hex(), "is an NFT, taken as no:", err)
+	return false, nil
 }
 
 // nftFromAnswers decides IsNft from a contract's answers, keyed as IsNft asks them. A contract
